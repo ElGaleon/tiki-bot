@@ -34,7 +34,21 @@ class DatabaseSettings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///data/bot.db"
 
 
+STATS_TOKEN_MIN_LENGTH = 32
+STATS_PORT = 8080  # inside the container; docker-compose maps it to 127.0.0.1 only
+
+
 class Settings(DatabaseSettings):
     bot_token: SecretStr
     group_chat_id: int
+    log_level: str = "INFO"
+    # Stats site link for /sito; both unset = site not configured.
+    stats_base_url: str | None = None
+    stats_token: SecretStr | None = None
+
+
+class WebSettings(DatabaseSettings):
+    """The stats site process: no bot token needed."""
+
+    stats_token: SecretStr
     log_level: str = "INFO"

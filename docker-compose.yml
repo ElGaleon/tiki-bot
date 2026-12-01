@@ -1,14 +1,32 @@
 services:
   bot:
     build: .
+    image: ultimate-bot
     restart: unless-stopped
     env_file: .env
     environment:
       DATABASE_URL: sqlite+aiosqlite:////app/data/bot.db
     volumes:
       - ./data:/app/data
-    logging:
+    logging: &logging
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+  # Read-only Streamlit dashboard. Localhost only: the VPS reverse proxy adds HTTPS.
+  web:
+    image: ultimate-bot
+    pull_policy: never
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////app/data/bot.db
+    entrypoint: ["python", "-m", "ultimate_bot.dashboard"]
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - bot
+    logging: *logging

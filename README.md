@@ -6,7 +6,8 @@ Bot Telegram della squadra di ultimate frisbee. Vive in un gruppo con i topic e 
 - scheda palestra (PDF o XLSX) caricata dai coach;
 - presenze in palestra da foto (max 1 al giorno, obiettivo 2 a settimana);
 - classifica, statistiche per periodo e riepilogo mensile con premiazione;
-- auguri di compleanno e lista paste.
+- auguri di compleanno e lista paste;
+- sito statistiche in sola lettura, con link segreto (`/sito`).
 
 Le specifiche complete sono in `openspec/`.
 
@@ -42,10 +43,55 @@ docker compose up -d --build
 ```
 
 ```bash
-docker compose logs -f bot
+docker compose logs -f bot web
 ```
 
 All'avvio il container applica le migrazioni (`alembic upgrade head`) e avvia il bot in polling. Nei log compare un avviso se la privacy mode è ancora attiva o se il bot non è admin del gruppo.
+
+### Sito statistiche (opzionale)
+
+Il servizio `web` è una dashboard Streamlit con quattro pagine: Presenze campo, Presenze palestra, Statistiche e Giocatore. Ascolta solo su `127.0.0.1:8090` e serve tutto sotto `/s/<STATS_TOKEN>/`: ogni altro percorso risponde 404. HTTPS e dominio li aggiunge il reverse proxy del VPS.
+
+1. In `.env` imposta `STATS_BASE_URL` (es. `https://statistiche.example.com`) e `STATS_TOKEN`, generato così:
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+2. Aggiungi il sottodominio al reverse proxy. Streamlit usa i WebSocket: Caddy li inoltra da solo, Nginx ha bisogno degli header `Upgrade`. Il token è nell'URL, quindi spegni i log degli accessi.
+
+Caddy:
+
+```
+statistiche.example.com {
+    reverse_proxy 127.0.0.1:8090
+    header Referrer-Policy no-referrer
+    header X-Robots-Tag "noindex, nofollow"
+    log {
+        output discard
+    }
+}
+```
+
+Nginx, nel `server` HTTPS del sottodominio:
+
+```
+access_log off;
+add_header Referrer-Policy no-referrer always;
+add_header X-Robots-Tag "noindex, nofollow" always;
+location / {
+    proxy_pass http://127.0.0.1:8090;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 86400;
+}
+```
+
+3. `docker compose up -d --build`, poi in privata col bot: `/sito`.
+
+Il link vale per tutta la squadra. Per revocarlo cambia `STATS_TOKEN` e riavvia: `docker compose up -d`. La dashboard usa circa 150–250 MB di RAM.
 
 ## 3. Primo utilizzo
 
@@ -60,6 +106,7 @@ All'avvio il container applica le migrazioni (`alembic upgrade head`) e avvia il
 | privata | `/start`, `/registrami`, `/annulla` | tutti |
 | ovunque | `/allenamento oggi\|domani\|GG/MM/AAAA`, `/meteo [oggi\|domani\|GG/MM/AAAA]` | tutti |
 | ovunque | `/classifica`, `/stats GG/MM/AAAA GG/MM/AAAA`, `/paste`, `/scheda` | tutti |
+| privata | `/sito` | giocatori registrati |
 | topic | `/imposta_topic campo\|palestra\|generale\|passaggi` | admin |
 | privata | `/stagione`, `/ricorrenti`, `/allenamento_extra`, `/modifica_allenamento`, `/annulla_allenamento` | admin |
 | privata | `/presenze`, `/palestra_correggi`, `/scheda_aggiungi`, `/giocatori` | admin |

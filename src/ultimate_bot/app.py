@@ -61,6 +61,7 @@ PUBLIC_COMMANDS = [
 ]
 PRIVATE_COMMANDS = [
     BotCommand("start", "Benvenuto e registrazione"),
+    BotCommand("sito", "Link al sito statistiche"),
     *PUBLIC_COMMANDS,
     BotCommand("annulla", "Annulla l'operazione in corso"),
     BotCommand("presenze", "Coach: correggi presenze al campo"),

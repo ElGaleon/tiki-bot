@@ -34,6 +34,7 @@ HELP = (
     "/allenamento oggi|domani|GG/MM/AAAA – c'è allenamento?\n"
     "/classifica – presenze del mese\n"
     "/stats GG/MM/AAAA GG/MM/AAAA – presenze in un periodo\n"
+    "/sito – link al sito statistiche\n"
     "/paste – chi deve portare le paste\n\n"
     "Coach e capitani: /stagione /ricorrenti /allenamento_extra /modifica_allenamento "
     "/annulla_allenamento /presenze /palestra_correggi /giocatori /paste_aggiungi /paste_fatto"

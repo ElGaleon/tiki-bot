@@ -64,23 +64,30 @@ def week_monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
+def iso_weeks(start: date, end: date) -> list[date]:
+    """Mondays of the ISO weeks whose Thursday is in [start, end] (no split weeks)."""
+    monday = week_monday(start)
+    if monday + timedelta(days=3) < start:
+        monday += timedelta(days=7)
+    weeks: list[date] = []
+    while monday + timedelta(days=3) <= end:
+        weeks.append(monday)
+        monday += timedelta(days=7)
+    return weeks
+
+
 def counted_weeks(start: date, end: date, today_: date, since: date) -> list[date]:
     """Mondays of ISO weeks counted for gym percentages.
 
-    A week counts when its Thursday is in [start, end] (ISO rule, no split weeks), it has
-    already ended (Sunday before today), and it is not before the player's first week.
+    A week counts when it is an ISO week of [start, end], it has already ended (Sunday
+    before today), and it is not before the player's first week.
     """
-    first = week_monday(start)
-    if first + timedelta(days=3) < start:
-        first += timedelta(days=7)
     since_monday = week_monday(since)
-    weeks: list[date] = []
-    monday = first
-    while monday + timedelta(days=3) <= end:
-        if monday + timedelta(days=6) < today_ and monday >= since_monday:
-            weeks.append(monday)
-        monday += timedelta(days=7)
-    return weeks
+    return [
+        monday
+        for monday in iso_weeks(start, end)
+        if monday + timedelta(days=6) < today_ and monday >= since_monday
+    ]
 
 
 def is_birthday(birthdate: date, today_: date) -> bool:

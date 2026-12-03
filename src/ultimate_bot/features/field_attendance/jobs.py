@@ -53,7 +53,7 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
 
     lines = [
         "🥏 <b>Allenamento di oggi</b>",
-        f"🕗 {fmt_time_range(training.start_time, training.end_time)} · "
+        f"🕗 {fmt_time_range(training.start_time, training.end_time)}",
         f"📍 {escape(training.location_name)}",
     ]
     if weather := await forecast_line(ctx, training):

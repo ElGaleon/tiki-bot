@@ -148,6 +148,23 @@ class CarpoolOffer(Base):
     seats: Mapped[int] = mapped_column(Integer)
     departure_place: Mapped[str] = mapped_column(String(100))
     departure_time: Mapped[time] = mapped_column(Time)
+    # Showering after training delays the way back; passengers want to know.
+    shower_after: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CarpoolRequest(Base):
+    """A player looking for a ride; removed once they board a car or offer one."""
+
+    __tablename__ = "carpool_requests"
+
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("training_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
+    )
+    place: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

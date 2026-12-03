@@ -412,11 +412,18 @@ class World:
         assert boards, "no carpool message published"
         return boards[-1]
 
-    async def offer_ride(self, user: User, seats: int, place: str, departure: str) -> None:
+    async def offer_ride(
+        self, user: User, seats: int, place: str, departure: str, *, shower: bool = False
+    ) -> None:
         await self.click(user, "Offro passaggio", self.board())
         await self.click(user, str(seats), self.last_private(user))
+        await self.click(user, "Sì, doccia" if shower else "niente doccia", self.last_private(user))
         await self.say(user, place)
         await self.say(user, departure)
+
+    async def request_ride(self, user: User, place: str) -> None:
+        await self.click(user, "Cerco passaggio", self.board())
+        await self.say(user, place)
 
 
 def next_weekday(day: date, weekday: int) -> date:

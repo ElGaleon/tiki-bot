@@ -256,7 +256,7 @@ async def test_session_saved_without_end(world: World) -> None:
         db.add(TrainingSession(date=THU, start_time=time(20), location_name="Vecchio"))
     await world.open_day(THU)
     info, poll = world.topic("campo")[-2:]
-    assert "20:00 ·" in info.text and "–22" not in info.text
+    assert "🕗 20:00\n" in info.text and "–22" not in info.text
     assert "ore 20:00 – Vecchio" in poll.text
     await world.say(MARIO, "/allenamento oggi")
     assert "🕗 20:00 ·" in world.last_private(MARIO).text

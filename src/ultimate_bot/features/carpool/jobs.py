@@ -21,6 +21,7 @@ from ultimate_bot.features.topics import service as topics
 log = logging.getLogger(__name__)
 
 OFFER_PAYLOAD = "cp_"
+REQUEST_PAYLOAD = "cpr_"
 BUTTON_NAME_MAX = 20
 
 
@@ -30,8 +31,8 @@ def job_queue(context: Ctx) -> JobQueue[Ctx]:
     return cast(JobQueue[Ctx], jq)  # PTB types it with an unbound generic
 
 
-def offer_link(bot_username: str, session_id: int) -> str:
-    return f"https://t.me/{bot_username}?start={OFFER_PAYLOAD}{session_id}"
+def offer_link(bot_username: str, session_id: int, payload: str = OFFER_PAYLOAD) -> str:
+    return f"https://t.me/{bot_username}?start={payload}{session_id}"
 
 
 def render(
@@ -53,10 +54,14 @@ def render(
         o = car.offer
         lines.append(
             f"<b>{escape(car.driver.full_name)}</b> · 🕗 {fmt_time(o.departure_time)} "
-            f"da {escape(o.departure_place)} · {car.free}/{o.seats} liberi"
+            f"da {escape(o.departure_place)} · {car.free}/{o.seats} liberi · "
+            + ("🚿 doccia dopo" if o.shower_after else "niente doccia")
         )
         if car.passengers:
             lines.append("   👥 " + ", ".join(escape(p.full_name) for p in car.passengers))
+    if board.requests:
+        lines += ["", "🙏 <b>Cercano passaggio</b>"]
+        lines += [f"{escape(p.full_name)} da {escape(place)}" for p, place in board.requests]
     if not service.is_open(t, at):
         return "\n".join([*lines, "", "🔒 Passaggi chiusi."]), None
     rows = [
@@ -68,12 +73,15 @@ def render(
         ]
         for car in board.cars
     ]
-    rows.append(
+    rows += [
         [
             InlineKeyboardButton("🚗 Offro passaggio", url=offer_link(bot_username, t.id)),
-            InlineKeyboardButton("❌ Ritiro offerta", callback_data=f"cp:w:{t.id}"),
-        ]
-    )
+            InlineKeyboardButton(
+                "🙏 Cerco passaggio", url=offer_link(bot_username, t.id, REQUEST_PAYLOAD)
+            ),
+        ],
+        [InlineKeyboardButton("❌ Ritiro offerta o richiesta", callback_data=f"cp:w:{t.id}")],
+    ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 

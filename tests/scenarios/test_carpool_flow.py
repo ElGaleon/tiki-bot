@@ -69,6 +69,7 @@ async def test_offer_validation_repeats_step(world: World) -> None:
     await _day(world)
     await world.click(MARIO, "Offro passaggio", world.board())
     await world.click(MARIO, "2", world.last_private(MARIO))
+    await world.click(MARIO, "niente doccia", world.last_private(MARIO))
     await world.say(MARIO, "x" * 101)
     assert "punto di partenza" in world.last_private(MARIO).text.lower()
     await world.say(MARIO, "Piazza Roma")
@@ -153,7 +154,7 @@ async def test_withdraw_without_offer(world: World) -> None:
     await _day(world)
     await world.offer_ride(MARIO, 3, "Piazza", "18:00")
     await world.click(LUCA, "Ritiro offerta", world.board())
-    assert world.last_alert() == "Non hai offerte da ritirare"
+    assert world.last_alert() == "Non hai offerte né richieste da ritirare"
     assert "Mario" in world.board().text
 
 
@@ -206,3 +207,62 @@ async def test_closes_at_start(world: World) -> None:
     await world.start_training(sid)
     final = world.board()
     assert final.buttons() == [] and "Luca" in final.text and "chiusi" in final.text
+
+
+@covers(CAP, "Doccia dopo l'allenamento", "Guidatore che fa la doccia", "Guidatore senza doccia")
+async def test_offer_shows_shower(world: World) -> None:
+    await _day(world)
+    await world.offer_ride(MARIO, 3, "Piazza", "18:00", shower=True)
+    await world.offer_ride(LUCA, 2, "Stazione", "18:10")
+    assert "🚿 doccia dopo" in _car_line(world, "Mario")
+    assert "niente doccia" in _car_line(world, "Luca")
+
+
+@covers(CAP, "Richiesta di passaggio", "Richiesta completa", "Punto di partenza non valido")
+async def test_request_listed_on_board(world: World) -> None:
+    await _day(world)
+    await world.click(GIULIA, "Cerco passaggio", world.board())
+    await world.say(GIULIA, "x" * 101)
+    assert "punto di partenza" in world.last_private(GIULIA).text.lower()
+    await world.say(GIULIA, "Stazione")
+    text = world.board().text
+    assert "Cercano passaggio" in text and "Giulia" in text and "da Stazione" in text
+
+
+@covers(CAP, "Richiesta di passaggio", "Già a bordo")
+async def test_passenger_cannot_request(world: World) -> None:
+    await _day(world)
+    await world.offer_ride(MARIO, 3, "Piazza", "18:00")
+    await world.click(LUCA, "Mario", world.board())
+    await world.request_ride(LUCA, "Stazione")
+    assert "già a bordo" in world.last_private(LUCA).text
+    assert "Cercano passaggio" not in world.board().text
+
+
+@covers(CAP, "Fine della richiesta", "Sale in un'auto", "Offre un passaggio")
+async def test_request_ends_on_ride_or_offer(world: World) -> None:
+    await _day(world)
+    await world.offer_ride(MARIO, 3, "Piazza", "18:00")
+    await world.request_ride(LUCA, "Stazione")
+    await world.request_ride(GIULIA, "Centro")
+    await world.click(LUCA, "Mario", world.board())
+    assert "Stazione" not in world.board().text
+    await world.offer_ride(GIULIA, 2, "Centro", "18:10")
+    assert "Cercano passaggio" not in world.board().text
+
+
+@covers(CAP, "Fine della richiesta", "Richiedente assente")
+async def test_absent_drops_request(world: World) -> None:
+    sid = await _day(world)
+    await world.request_ride(LUCA, "Stazione")
+    await world.absent(LUCA, sid)
+    assert "Cercano passaggio" not in world.board().text
+
+
+@covers(CAP, "Ritiro dell'offerta", "Ritiro della richiesta")
+async def test_withdraw_request(world: World) -> None:
+    await _day(world)
+    await world.request_ride(LUCA, "Stazione")
+    await world.click(LUCA, "Ritiro offerta o richiesta", world.board())
+    assert world.last_alert() == "Richiesta ritirata."
+    assert "Cercano passaggio" not in world.board().text

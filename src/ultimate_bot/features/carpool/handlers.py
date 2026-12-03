@@ -21,9 +21,10 @@ from ultimate_bot.features.carpool import jobs, service
 from ultimate_bot.features.carpool.service import RideResult
 from ultimate_bot.features.roster import service as roster
 
-SEATS, PLACE, TIME = range(30, 33)
+SEATS, SHOWER, PLACE, TIME, REQUEST_PLACE = range(30, 35)
 NOT_REGISTERED = "Prima registrati: scrivimi in privato /registrami."
 CLOSED = "Passaggi chiusi."
+NOTHING_TO_WITHDRAW = "Non hai offerte né richieste da ritirare"
 
 RIDE_REPLIES: dict[RideResult, tuple[str, bool]] = {
     RideResult.JOINED: ("Sei a bordo 🚗", False),
@@ -88,7 +89,7 @@ async def withdraw_pressed(update: Update, context: Ctx) -> None:
     session_id = button_id(query.data)
     player = await _registered_player(update, context)
     if player is None:
-        await query.answer("Non hai offerte da ritirare", show_alert=True)
+        await query.answer(NOTHING_TO_WITHDRAW, show_alert=True)
         return
     ctx = app_ctx(context)
     async with ctx.db.begin() as db:
@@ -97,8 +98,15 @@ async def withdraw_pressed(update: Update, context: Ctx) -> None:
             await query.answer(CLOSED, show_alert=True)
             return
         passengers = await service.withdraw(db, session_id, player.id)
+        request_removed = passengers is None and await service.withdraw_request(
+            db, session_id, player.id
+        )
+    if request_removed:
+        await query.answer("Richiesta ritirata.")
+        await jobs.refresh(ctx, context.bot, session_id)
+        return
     if passengers is None:
-        await query.answer("Non hai offerte da ritirare", show_alert=True)
+        await query.answer(NOTHING_TO_WITHDRAW, show_alert=True)
         return
     await query.answer("Offerta ritirata.")
     await jobs.refresh(ctx, context.bot, session_id)
@@ -149,7 +157,31 @@ async def seats_chosen(update: Update, context: Ctx) -> int:
         return ConversationHandler.END
     draft["seats"] = service.validate_seats(seats)
     await query.edit_message_text(
-        f"Posti: {seats}. Da dove parti? Scrivi il <b>punto di partenza</b>."
+        f"Posti: {seats}. Dopo l'allenamento fai la <b>doccia</b>? Serve a chi torna con te.",
+        reply_markup=grid(
+            [
+                InlineKeyboardButton("🚿 Sì, doccia", callback_data=f"cps:{session_id}:1"),
+                InlineKeyboardButton("No, niente doccia", callback_data=f"cps:{session_id}:0"),
+            ],
+            cols=2,
+        ),
+    )
+    return SHOWER
+
+
+async def shower_chosen(update: Update, context: Ctx) -> int:
+    query = update.callback_query
+    assert query is not None
+    session_id, shower = callback_ints(query.data)
+    draft = _data(context).get("carpool")
+    await query.answer()
+    if draft is None or draft["session_id"] != session_id:
+        await query.edit_message_text("Offerta scaduta: riparti dal pulsante nel gruppo.")
+        return ConversationHandler.END
+    draft["shower"] = shower == 1
+    await query.edit_message_text(
+        ("🚿 Doccia dopo." if draft["shower"] else "Niente doccia.")
+        + " Da dove parti? Scrivi il <b>punto di partenza</b>."
     )
     return PLACE
 
@@ -185,7 +217,13 @@ async def time_given(update: Update, context: Ctx) -> int:
     try:
         async with ctx.db.begin() as db:
             await service.upsert_offer(
-                db, training.id, player.id, draft["seats"], draft["place"], departure
+                db,
+                training.id,
+                player.id,
+                draft["seats"],
+                draft["place"],
+                departure,
+                shower=draft["shower"],
             )
     except service.CarpoolError as err:
         await message.reply_text(f"{err} Riparti dal pulsante nel gruppo.")
@@ -195,10 +233,61 @@ async def time_given(update: Update, context: Ctx) -> int:
     return ConversationHandler.END
 
 
+# --- private ride request conversation (/start cpr_<session_id>) --------------------
+
+
+async def request_start(update: Update, context: Ctx) -> int:
+    message = update.effective_message
+    assert message is not None and context.args
+    session_id = int(context.args[0].removeprefix(jobs.REQUEST_PAYLOAD))
+    if await _registered_player(update, context) is None:
+        await message.reply_text(NOT_REGISTERED)
+        return ConversationHandler.END
+    training = await _open_training(context, session_id)
+    if training is None:
+        await message.reply_text(CLOSED)
+        return ConversationHandler.END
+    _data(context)["carpool_request"] = session_id
+    await message.reply_text(
+        f"🙏 Cerchi un passaggio per l'allenamento del {training.date:%d/%m} "
+        f"ore {fmt_time(training.start_time)}.\nDa dove parti? Scrivi il <b>punto di partenza</b>."
+    )
+    return REQUEST_PLACE
+
+
+async def request_place_given(update: Update, context: Ctx) -> int:
+    message = update.effective_message
+    assert message is not None and message.text is not None
+    session_id = _data(context).get("carpool_request")
+    training = await _open_training(context, session_id) if session_id is not None else None
+    player = await _registered_player(update, context)
+    if training is None or player is None:
+        _data(context).pop("carpool_request", None)
+        await message.reply_text(CLOSED if player is not None else NOT_REGISTERED)
+        return ConversationHandler.END
+    try:
+        place = service.validate_place(message.text)
+    except service.CarpoolError as err:
+        await message.reply_text(f"{err} Riprova.")
+        return REQUEST_PLACE
+    _data(context).pop("carpool_request", None)
+    ctx = app_ctx(context)
+    try:
+        async with ctx.db.begin() as db:
+            await service.upsert_request(db, training.id, player.id, place)
+    except service.CarpoolError as err:
+        await message.reply_text(str(err))
+        return ConversationHandler.END
+    await message.reply_text("✅ Richiesta salvata. La trovi nel topic Passaggi.")
+    await jobs.refresh(ctx, context.bot, training.id)
+    return ConversationHandler.END
+
+
 async def cancel(update: Update, context: Ctx) -> int:
     _data(context).pop("carpool", None)
+    _data(context).pop("carpool_request", None)
     if update.effective_message is not None:
-        await update.effective_message.reply_text("Offerta annullata.")
+        await update.effective_message.reply_text("Annullato.")
     return ConversationHandler.END
 
 
@@ -213,12 +302,19 @@ def register(app: App) -> None:
                     "start",
                     offer_start,
                     filters=private & filters.Regex(rf"^/start {jobs.OFFER_PAYLOAD}\d+$"),
-                )
+                ),
+                CommandHandler(
+                    "start",
+                    request_start,
+                    filters=private & filters.Regex(rf"^/start {jobs.REQUEST_PAYLOAD}\d+$"),
+                ),
             ],
             states={
                 SEATS: [CallbackQueryHandler(seats_chosen, pattern=r"^cpo:\d+:\d+$")],
+                SHOWER: [CallbackQueryHandler(shower_chosen, pattern=r"^cps:\d+:[01]$")],
                 PLACE: [MessageHandler(text, place_given)],
                 TIME: [MessageHandler(text, time_given)],
+                REQUEST_PLACE: [MessageHandler(text, request_place_given)],
             },
             fallbacks=[CommandHandler("annulla", cancel)],
             name="carpool_offer",

@@ -1,4 +1,4 @@
-"""Carpool for field trainings: offers, seats, passengers. The DB is the source of truth."""
+"""Carpool for field trainings: offers, seats, passengers, ride requests. DB is the truth."""
 
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -9,7 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.config import POLL_OPEN_AT, TZ
 from ultimate_bot.core.timeutil import fmt_time, parse_time
-from ultimate_bot.db.models import SESSION_SCHEDULED, CarpoolOffer, CarpoolRide, Player
+from ultimate_bot.db.models import (
+    SESSION_SCHEDULED,
+    CarpoolOffer,
+    CarpoolRequest,
+    CarpoolRide,
+    Player,
+)
 from ultimate_bot.db.models import TrainingSession as Session
 
 MIN_SEATS, MAX_SEATS = 1, 8
@@ -44,6 +50,7 @@ class Car:
 class Board:
     training: Session
     cars: list[Car]
+    requests: list[tuple[Player, str]]  # (player, departure place)
 
 
 def starts_at(training: Session) -> datetime:
@@ -115,6 +122,7 @@ async def upsert_offer(
     seats: int,
     place: str,
     departure: time,
+    shower: bool = False,
 ) -> CarpoolOffer:
     """Create or replace the driver's offer; passengers stay on board."""
     validate_seats(seats)
@@ -128,10 +136,12 @@ async def upsert_offer(
             CarpoolRide.session_id == session_id, CarpoolRide.passenger_id == driver_id
         )
     )
+    await _drop_request(db, session_id, driver_id)
     if offer is None:
         offer = CarpoolOffer(session_id=session_id, driver_id=driver_id)
         db.add(offer)
     offer.seats, offer.departure_place, offer.departure_time = seats, place, departure
+    offer.shower_after = shower
     await db.flush()
     return offer
 
@@ -155,8 +165,41 @@ async def toggle_ride(db: AsyncSession, offer_id: int, passenger_id: int) -> Rid
     if await _passenger_count(db, offer_id) >= offer.seats:
         return RideResult.FULL
     db.add(CarpoolRide(session_id=offer.session_id, passenger_id=passenger_id, offer_id=offer_id))
+    await _drop_request(db, offer.session_id, passenger_id)  # found a ride
     await db.flush()
     return RideResult.JOINED
+
+
+async def _drop_request(db: AsyncSession, session_id: int, player_id: int) -> bool:
+    request = await db.get(CarpoolRequest, (session_id, player_id))
+    if request is None:
+        return False
+    await db.delete(request)
+    return True
+
+
+async def upsert_request(
+    db: AsyncSession, session_id: int, player_id: int, place: str
+) -> CarpoolRequest:
+    """Create or update the player's ride request; only for players without a car."""
+    place = validate_place(place)
+    if await _offer_of(db, session_id, player_id) is not None:
+        raise CarpoolError("Offri già un passaggio: non puoi anche cercarlo.")
+    if await db.get(CarpoolRide, (session_id, player_id)) is not None:
+        raise CarpoolError("Sei già a bordo di un'auto.")
+    request = await db.get(CarpoolRequest, (session_id, player_id))
+    if request is None:
+        request = CarpoolRequest(session_id=session_id, player_id=player_id)
+        db.add(request)
+    request.place = place
+    await db.flush()
+    return request
+
+
+async def withdraw_request(db: AsyncSession, session_id: int, player_id: int) -> bool:
+    removed = await _drop_request(db, session_id, player_id)
+    await db.flush()
+    return removed
 
 
 async def withdraw(db: AsyncSession, session_id: int, driver_id: int) -> list[Player] | None:
@@ -172,7 +215,7 @@ async def withdraw(db: AsyncSession, session_id: int, driver_id: int) -> list[Pl
 
 
 async def release_absent(db: AsyncSession, session_id: int, player_id: int) -> list[Player] | None:
-    """An absent player leaves their car; an absent driver withdraws the offer.
+    """An absent player leaves their car or request; an absent driver withdraws the offer.
 
     Returns the passengers to notify when an offer was withdrawn, otherwise None.
     """
@@ -181,12 +224,14 @@ async def release_absent(db: AsyncSession, session_id: int, player_id: int) -> l
             CarpoolRide.session_id == session_id, CarpoolRide.passenger_id == player_id
         )
     )
+    await _drop_request(db, session_id, player_id)
     await db.flush()
     return await withdraw(db, session_id, player_id)
 
 
 async def clear_session(db: AsyncSession, session_id: int) -> None:
     await db.execute(delete(CarpoolRide).where(CarpoolRide.session_id == session_id))
+    await db.execute(delete(CarpoolRequest).where(CarpoolRequest.session_id == session_id))
     await db.execute(delete(CarpoolOffer).where(CarpoolOffer.session_id == session_id))
     await db.flush()
 
@@ -199,7 +244,13 @@ async def board(db: AsyncSession, training: Session) -> Board:
         .order_by(CarpoolOffer.departure_time, CarpoolOffer.created_at, CarpoolOffer.id)
     )
     cars = [Car(offer, driver, await _passengers(db, offer.id)) for offer, driver in result.all()]
-    return Board(training, cars)
+    requests = await db.execute(
+        select(Player, CarpoolRequest.place)
+        .join(CarpoolRequest, CarpoolRequest.player_id == Player.id)
+        .where(CarpoolRequest.session_id == training.id)
+        .order_by(CarpoolRequest.created_at, Player.first_name)
+    )
+    return Board(training, cars, [(p, place) for p, place in requests.all()])
 
 
 async def needing_message(db: AsyncSession, day: date) -> list[Session]:

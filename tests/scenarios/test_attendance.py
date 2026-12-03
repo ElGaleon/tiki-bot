@@ -18,12 +18,18 @@ async def _day(world: World, slot: str = "gio 20:00-22:00 Parco Nord") -> int:
 
 @covers(CAP, "Apertura del sondaggio alle 07:00", "Giorno con allenamento")
 @covers(CAP, "Meteo nel messaggio informativo", "Servizio meteo non raggiungibile")
-@covers(CAP, "Formato del messaggio informativo", "Orario e luogo su righe diverse")
+@covers(
+    CAP,
+    "Formato del messaggio informativo",
+    "Orario e luogo su righe diverse",
+    "Luogo con coordinate",
+)
 async def test_poll_opens_without_weather_when_service_down(world: World) -> None:
     await _day(world)  # the default HTTP handler answers 503 to Open-Meteo
     info, poll = world.topic("campo")[-2:]
     assert "Allenamento di oggi" in info.text
-    assert "\n🕗 20:00–22:00\n📍 Parco Nord\n" in info.text
+    maps = "https://www.google.com/maps/search/?api=1&query=45.5,9.2"
+    assert f'\n🕗 20:00–22:00\n📍 <a href="{maps}">Parco Nord</a>\n' in info.text
     assert "°" not in info.text  # no weather section
     assert poll.poll is not None and not poll.poll["is_anonymous"]
     assert [o["text"] for o in poll.poll["options"]] == ["✅ Presente", "❌ Assente"]

@@ -9,6 +9,7 @@
 - [x] 2.1 `upsert_offer` stores `shower`; new `upsert_request` / `withdraw_request`; joining a car, offering, absence and cancellation drop the request; `board` lists requests
 - [x] 2.2 Offer conversation asks shower (`cps:<session_id>:0|1`) after seats; `/start cpr_<session_id>` asks the departure place; withdraw button removes offer or request
 - [x] 2.3 Info message of the field poll: time and place on separate lines
+- [x] 2.4 Link the place to Google Maps in the info message via shared `core/places.py::place_link` (also used by `/allenamento`), link preview off
 
 ## 3. Checks
 

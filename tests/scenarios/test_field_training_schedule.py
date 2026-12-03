@@ -250,6 +250,7 @@ async def test_poll_shows_range(world: World) -> None:
 
 
 @covers(CAP, "Visualizzazione dell'orario di fine", "Allenamento senza fine")
+@covers("field-attendance", "Formato del messaggio informativo", "Luogo senza coordinate")
 async def test_session_saved_without_end(world: World) -> None:
     await world.setup_topics()
     async with world.db.begin() as db:  # data from before end times existed
@@ -257,6 +258,7 @@ async def test_session_saved_without_end(world: World) -> None:
     await world.open_day(THU)
     info, poll = world.topic("campo")[-2:]
     assert "🕗 20:00\n" in info.text and "–22" not in info.text
+    assert "\n📍 Vecchio\n" in info.text  # no coordinates: no Maps link
     assert "ore 20:00 – Vecchio" in poll.text
     await world.say(MARIO, "/allenamento oggi")
     assert "🕗 20:00 ·" in world.last_private(MARIO).text

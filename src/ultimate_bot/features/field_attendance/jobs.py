@@ -2,13 +2,13 @@
 
 import logging
 from datetime import datetime
-from html import escape
 
 from telegram import Bot
 from telegram.error import BadRequest, TelegramError
 
 from ultimate_bot.config import POLL_CLOSE_AT, POLL_OPEN_AT, TZ
 from ultimate_bot.core.mention import mention_player
+from ultimate_bot.core.places import place_link
 from ultimate_bot.core.timeutil import fmt_time, fmt_time_range, now, today
 from ultimate_bot.core.types import AppContext, Ctx, app_ctx
 from ultimate_bot.db.models import TrainingSession as Session
@@ -54,7 +54,7 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
     lines = [
         "🥏 <b>Allenamento di oggi</b>",
         f"🕗 {fmt_time_range(training.start_time, training.end_time)}",
-        f"📍 {escape(training.location_name)}",
+        f"📍 {place_link(training.location_name, training.lat, training.lon)}",
     ]
     if weather := await forecast_line(ctx, training):
         lines.append(weather)
@@ -69,7 +69,12 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
         f"Vota entro le {fmt_time(POLL_CLOSE_AT)}. Fanno fede le presenze del bot (/classifica).",
     ]
 
-    await bot.send_message(ctx.group_id, "\n".join(lines), message_thread_id=target.thread_id)
+    await bot.send_message(
+        ctx.group_id,
+        "\n".join(lines),
+        message_thread_id=target.thread_id,
+        disable_web_page_preview=True,  # keep the Maps link compact
+    )
     poll_message = await bot.send_poll(
         ctx.group_id,
         poll_question(training),

@@ -17,6 +17,7 @@ from telegram.ext import (
 from ultimate_bot.config import CONVERSATION_TIMEOUT_SECONDS
 from ultimate_bot.core.admin import require_private_admin
 from ultimate_bot.core.keyboards import callback_ints, grid
+from ultimate_bot.core.places import place_link
 from ultimate_bot.core.timeutil import (
     WEEKDAYS_IT,
     fmt_date,
@@ -384,19 +385,13 @@ async def season_command(update: Update, context: Ctx) -> None:
 # --- /allenamento ------------------------------------------------------------------
 
 
-def maps_url(lat: float, lon: float) -> str:
-    return f"https://www.google.com/maps/search/?api=1&query={lat},{lon}"
-
-
 def format_lookup(day: date, planned: list[service.Planned]) -> str:
     title = f"{WEEKDAYS_IT[day.weekday()]} {fmt_date(day)}"
     if not planned:
         return f"🥏 Nessun allenamento {title}."
     lines = [f"🥏 <b>Allenamento {title}</b>"]
     for p in planned:
-        place = escape(p.location_name)
-        if p.lat is not None and p.lon is not None:
-            place = f'<a href="{maps_url(p.lat, p.lon)}">{place}</a>'
+        place = place_link(p.location_name, p.lat, p.lon)
         line = f"🕗 {fmt_time_range(p.start_time, p.end_time)} · 📍 {place}"
         lines.append(f"<s>{line}</s> ❌ annullato" if p.cancelled else line)
     return "\n".join(lines)

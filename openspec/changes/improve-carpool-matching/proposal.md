@@ -7,6 +7,7 @@ Il messaggio dell'allenamento mette orario e luogo sulla stessa riga e si legge 
 ## What Changes
 
 - Il messaggio informativo del campo mostra un'informazione per riga: orario e luogo su righe diverse.
+- Il luogo nel messaggio informativo è un link a Google Maps quando ha coordinate, come in `/allenamento`.
 - L'offerta di passaggio chiede anche se il guidatore fa la doccia dopo l'allenamento (due pulsanti, dopo i posti). Il messaggio passaggi lo mostra per ogni auto.
 - Nuovo pulsante "🙏 Cerco passaggio": in privato il giocatore scrive da dove parte. Il messaggio passaggi elenca chi cerca e da dove, così i guidatori vedono a chi dare un passaggio.
 - La richiesta sparisce quando il giocatore sale in un'auto, offre un passaggio, risulta assente, la ritira o l'allenamento viene annullato.

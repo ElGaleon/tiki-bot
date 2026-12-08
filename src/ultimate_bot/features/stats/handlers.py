@@ -1,44 +1,57 @@
 """/classifica, /stats and the monthly summary job."""
 
+from datetime import date
 from html import escape
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from telegram import Update
 from telegram.constants import ChatType
 from telegram.ext import CommandHandler
 
 from ultimate_bot.config import MONTHLY_SUMMARY_AT
 from ultimate_bot.core.mention import mention_player
-from ultimate_bot.core.timeutil import MONTHS_IT, month_bounds, parse_date, previous_month, today
+from ultimate_bot.core.timeutil import MONTHS_IT, month_bounds, parse_day, previous_month, today
 from ultimate_bot.core.types import App, Ctx, app_ctx
 from ultimate_bot.features.roster import service as roster
+from ultimate_bot.features.schedule import service as schedule
 from ultimate_bot.features.stats import service
 from ultimate_bot.features.topics import service as topics
 
-STATS_USAGE = "Uso: /stats GG/MM/AAAA GG/MM/AAAA (es. /stats 01/09/2026 30/11/2026)"
+STATS_USAGE = "Uso: /stats GG/MM/AAAA GG/MM/AAAA, anche GG/MM/AA (es. /stats 01/09/2026 30/11/2026)"
+
+
+OUT_OF_SEASON = "📊 Periodo fuori stagione: nessuna presenza da contare."
+
+
+async def _report(
+    db: AsyncSession, start: date, end: date, title: str
+) -> tuple[list[service.PlayerStats], str] | None:
+    """Stats and report over [start, end] limited to the season; None when outside it."""
+    period = schedule.counting_period(await schedule.get_season(db), start, end)
+    if period is None:
+        return None
+    stats = await service.compute(db, *period, today())
+    return stats, service.format_report(stats, *period, title)
 
 
 async def leaderboard(update: Update, context: Ctx) -> None:
     start, _ = month_bounds(today())
     async with app_ctx(context).db() as db:
-        stats = await service.compute(db, start, today(), today())
+        report = await _report(db, start, today(), f"Classifica di {MONTHS_IT[start.month - 1]}")
     assert update.effective_message is not None
-    title = f"Classifica di {MONTHS_IT[start.month - 1]}"
-    await update.effective_message.reply_text(service.format_report(stats, start, today(), title))
+    await update.effective_message.reply_text(report[1] if report else OUT_OF_SEASON)
 
 
 async def stats_range(update: Update, context: Ctx) -> None:
     assert update.effective_message is not None
     args = context.args or []
-    dates = [parse_date(a) for a in args] if len(args) == 2 else []
+    dates = [parse_day(a) for a in args] if len(args) == 2 else []
     if len(dates) != 2 or dates[0] is None or dates[1] is None or dates[0] > dates[1]:
         await update.effective_message.reply_text(STATS_USAGE)
         return
-    start, end = dates[0], dates[1]
     async with app_ctx(context).db() as db:
-        stats = await service.compute(db, start, end, today())
-    await update.effective_message.reply_text(
-        service.format_report(stats, start, end, "Statistiche presenze")
-    )
+        report = await _report(db, dates[0], dates[1], "Statistiche presenze")
+    await update.effective_message.reply_text(report[1] if report else OUT_OF_SEASON)
 
 
 def monthly_summary_text(stats: list[service.PlayerStats], month_name: str, report: str) -> str:
@@ -57,13 +70,13 @@ def monthly_summary_text(stats: list[service.PlayerStats], month_name: str, repo
 async def monthly_job(context: Ctx) -> None:
     ctx = app_ctx(context)
     start, end = previous_month(today())
+    month_name = MONTHS_IT[start.month - 1]
     async with ctx.db() as db:
         target = await topics.get_topic(db, topics.GENERALE)
-        stats = await service.compute(db, start, end, today())
-    if target is None:
+        result = await _report(db, start, end, f"Riepilogo di {month_name}")
+    if target is None or result is None:  # no summary for a month outside the season
         return
-    month_name = MONTHS_IT[start.month - 1]
-    report = service.format_report(stats, start, end, f"Riepilogo di {month_name}")
+    stats, report = result
     await context.bot.send_message(
         ctx.group_id,
         monthly_summary_text(stats, month_name, report),

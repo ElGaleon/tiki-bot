@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, time, timedelta
 from urllib.parse import unquote, urlsplit
 
 import httpx
@@ -10,7 +10,13 @@ from sqlalchemy import ColumnElement, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.config import SCHEDULE_HORIZON_DAYS
-from ultimate_bot.core.timeutil import WEEKDAYS_IT, parse_date, parse_time, parse_time_range
+from ultimate_bot.core.timeutil import (
+    WEEKDAYS_IT,
+    parse_date,
+    parse_day,
+    parse_time,
+    parse_time_range,
+)
 from ultimate_bot.db.models import (
     SESSION_CANCELLED,
     SESSION_SCHEDULED,
@@ -329,6 +335,14 @@ async def set_season(session: AsyncSession, start: date, end: date, today: date)
     return season
 
 
+def counting_period(season: Season | None, start: date, end: date) -> tuple[date, date] | None:
+    """[start, end] clipped to the season, where attendance counts; None when outside it."""
+    if season is None:
+        return start, end
+    first, last = max(start, season.start_date), min(end, season.end_date)
+    return (first, last) if first <= last else None
+
+
 # --- /allenamento lookup -------------------------------------------------------
 
 
@@ -349,12 +363,7 @@ def parse_lookup_day(arg: str, today: date) -> date | None:
         return today
     if key == "domani":
         return today + timedelta(days=1)
-    for fmt in ("%d/%m/%Y", "%d/%m/%y"):
-        try:
-            return datetime.strptime(key, fmt).date()
-        except ValueError:
-            continue
-    return None
+    return parse_day(key)
 
 
 async def trainings_on(session: AsyncSession, day: date, today: date) -> list[Planned]:

@@ -51,14 +51,12 @@ async def checkin_dates(
     return out
 
 
-def weekly_percentage(
-    dates: Iterable[date], start: date, end: date, today: date, since: date
-) -> float | None:
+def weekly_percentage(dates: Iterable[date], start: date, end: date, today: date) -> float | None:
     """Share of the weekly target met, each week capped at 100%. None = no counted week.
 
     `dates` must cover every day of the counted weeks (weeks may stick out of [start, end]).
     """
-    weeks = counted_weeks(start, end, today, since)
+    weeks = counted_weeks(start, end, today)
     if not weeks:
         return None
     per_week = Counter(week_monday(d) for d in dates)

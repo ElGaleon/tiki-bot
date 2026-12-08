@@ -180,21 +180,29 @@ async def test_resolve_timeout_and_foreign_host() -> None:
 # --- /allenamento message --------------------------------------------------------
 
 
-def test_format_lookup() -> None:
-    from ultimate_bot.features.schedule.handlers import LOOKUP_USAGE, format_lookup
+def test_training_lines() -> None:
+    from ultimate_bot.core.training_text import training_lines
+    from ultimate_bot.features.schedule.handlers import LOOKUP_USAGE
 
-    day = date(2026, 12, 1)
-    assert format_lookup(day, []) == "🥏 Nessun allenamento mar 01/12/2026."
-    text = format_lookup(
-        day,
-        [
-            schedule.Planned(time(20, 0), "Parco <Nord>", 45.5, 9.2, end_time=time(22, 0)),
-            schedule.Planned(time(21, 0), "Palestra", None, None, cancelled=True),
-        ],
-    )
-    assert "Parco &lt;Nord&gt;" in text
-    assert 'href="https://www.google.com/maps/search/?api=1&query=45.5,9.2"' in text
-    assert "🕗 20:00–22:00 · 📍" in text
-    assert "<s>🕗 21:00 · 📍 Palestra</s> ❌ annullato" in text  # no end: start only
+    maps = 'href="https://www.google.com/maps/search/?api=1&query=45.5,9.2"'
+    with_coords = training_lines(time(20), time(22), "Parco <Nord>", 45.5, 9.2, "☀️ 20°C")
+    assert with_coords[0] == "🕗 20:00–22:00"
+    assert with_coords[1].startswith(f"📍 <a {maps}>Parco &lt;Nord&gt;</a>")
+    assert with_coords[2] == "☀️ 20°C"
+    no_coords = training_lines(time(21), None, "Palestra", None, None, "n/d")
+    assert no_coords == ["🕗 21:00", "📍 Palestra", "n/d"]  # no end: start only
+    cancelled = training_lines(time(21), None, "Palestra", None, None, "", cancelled=True)
+    assert cancelled == ["<s>🕗 21:00</s>", "<s>📍 Palestra</s>", "❌ annullato"]
     for form in ("oggi", "domani", "dd/mm/yy", "dd/mm/yyyy"):
         assert f"/allenamento {form}" in LOOKUP_USAGE
+
+
+async def test_forecast_text() -> None:
+    from ultimate_bot.features.weather import service as weather
+
+    day, start = date(2026, 12, 1), time(20)
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(503))
+    ) as http:
+        assert await weather.forecast_text(http, day, start, None, 9.2) == weather.NO_COORDS
+        assert await weather.forecast_text(http, day, start, 45.5, 9.2) == weather.UNAVAILABLE

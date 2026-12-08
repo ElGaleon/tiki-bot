@@ -41,11 +41,12 @@ def _held(start: date, end: date, today: date) -> tuple[ColumnElement[bool], ...
 
 async def compute(session: AsyncSession, start: date, end: date, today: date) -> list[PlayerStats]:
     """Stats per player known by `end`."""
-    held_query = select(Session.id, Session.date).where(*_held(start, end, today))
-    held = dict((await session.execute(held_query)).all())
+    held = list(
+        (await session.execute(select(Session.id).where(*_held(start, end, today)))).scalars()
+    )
     present_rows = await session.execute(
         select(FieldAttendance.player_id, FieldAttendance.session_id).where(
-            FieldAttendance.present.is_(True), FieldAttendance.session_id.in_(held.keys())
+            FieldAttendance.present.is_(True), FieldAttendance.session_id.in_(held)
         )
     )
     present: dict[int, int] = {}
@@ -58,7 +59,7 @@ async def compute(session: AsyncSession, start: date, end: date, today: date) ->
     )
 
     out: list[PlayerStats] = []
-    for p in await roster.list_players(session):
+    for p in await roster.athletes(session):
         if p.joined_on > end:
             continue
         dates = gym_dates.get(p.id, [])
@@ -66,9 +67,10 @@ async def compute(session: AsyncSession, start: date, end: date, today: date) ->
             PlayerStats(
                 player=p,
                 field_present=present.get(p.id, 0),
-                field_held=sum(1 for d in held.values() if d >= p.joined_on),
+                # Same denominator for everyone: presences only count in `held`, so <= 100%.
+                field_held=len(held),
                 gym_count=sum(1 for d in dates if start <= d <= end),
-                gym_pct=gym.weekly_percentage(dates, start, end, today, p.joined_on),
+                gym_pct=gym.weekly_percentage(dates, start, end, today),
             )
         )
     return out
@@ -81,11 +83,14 @@ async def field_presence_dates(
     today: date,
     player_ids: Collection[int] | None = None,
 ) -> list[date]:
-    """One date per field presence in held sessions, for everyone or the given players."""
+    """One date per field presence in held sessions, for all athletes or the given ones."""
     query = (
         select(Session.date)
         .join(FieldAttendance, FieldAttendance.session_id == Session.id)
-        .where(FieldAttendance.present.is_(True), *_held(start, end, today))
+        .join(Player, Player.id == FieldAttendance.player_id)
+        .where(
+            FieldAttendance.present.is_(True), Player.staff.is_(False), *_held(start, end, today)
+        )
     )
     if player_ids is not None:
         query = query.where(FieldAttendance.player_id.in_(player_ids))
@@ -94,7 +99,7 @@ async def field_presence_dates(
 
 @dataclass(frozen=True)
 class PlayerHistory:
-    trainings: list[tuple[Session, bool]]  # held sessions since the player joined, present?
+    trainings: list[tuple[Session, bool]]  # held sessions of the period, present?
     gym_dates: list[date]
 
 
@@ -102,9 +107,7 @@ async def player_history(
     session: AsyncSession, player: Player, start: date, end: date, today: date
 ) -> PlayerHistory:
     held = await session.execute(
-        select(Session)
-        .where(*_held(max(start, player.joined_on), end, today))
-        .order_by(Session.date, Session.start_time)
+        select(Session).where(*_held(start, end, today)).order_by(Session.date, Session.start_time)
     )
     trainings = list(held.scalars())
     present = await session.execute(
@@ -177,7 +180,7 @@ async def attendance_sheet(
 
 
 def group_field(rows: Iterable[PlayerStats]) -> tuple[int, int, float | None]:
-    """Team field total: presences, trainings due (since each player joined), share."""
+    """Team field total: presences, trainings due (held trainings x players), share."""
     rows = list(rows)
     present = sum(s.field_present for s in rows)
     due = sum(s.field_held for s in rows)

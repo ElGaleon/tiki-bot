@@ -6,10 +6,11 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, PollAnswerHandler, filters
 
 from ultimate_bot.config import MATERIALIZE_AT, POLL_CLOSE_AT, POLL_OPEN_AT, POLL_PING_AT
-from ultimate_bot.core.admin import require_private_admin
+from ultimate_bot.core.admin import require_private_admin, require_private_staff
 from ultimate_bot.core.keyboards import callback_ints, grid
-from ultimate_bot.core.timeutil import fmt_time_range, today
+from ultimate_bot.core.timeutil import WEEKDAYS_IT, fmt_date, fmt_time_range, today
 from ultimate_bot.core.types import App, Ctx, app_ctx
+from ultimate_bot.db.models import Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.carpool import jobs as carpool
 from ultimate_bot.features.field_attendance import jobs, service
@@ -102,6 +103,36 @@ async def toggle(update: Update, context: Ctx) -> None:
         await carpool.on_absent(app_ctx(context), context.bot, session_id, player_id)
 
 
+def _names(label: str, players: list[Player]) -> str:
+    names = ", ".join(escape(p.full_name) for p in players) or "—"
+    return f"{label} ({len(players)}): {names}"
+
+
+async def poll_status(update: Update, context: Ctx) -> None:
+    if not await require_private_staff(update, context):
+        return
+    ctx = app_ctx(context)
+    async with ctx.db() as db:
+        polls = await service.open_polls(db)
+        results = {s.id: await service.poll_results(db, s.id) for s in polls}
+    assert update.effective_message is not None
+    if not polls:
+        await update.effective_message.reply_text("Nessun sondaggio aperto.")
+        return
+    blocks = []
+    for s in polls:
+        present, absent, missing = results[s.id]
+        day = f"{WEEKDAYS_IT[s.date.weekday()]} {fmt_date(s.date)}"
+        lines = [f"📊 <b>Sondaggio {day}</b>", *await jobs.info_lines(ctx, s), ""]
+        lines += [
+            _names("✅ Presenti", present),
+            _names("❌ Assenti", absent),
+            _names("⏳ Non votanti", missing),
+        ]
+        blocks.append("\n".join(lines))
+    await update.effective_message.reply_text("\n\n".join(blocks), disable_web_page_preview=True)
+
+
 async def _on_startup_catch_up(context: Ctx) -> None:
     await jobs.catch_up(app_ctx(context), context.bot)
 
@@ -109,6 +140,7 @@ async def _on_startup_catch_up(context: Ctx) -> None:
 def register(app: App) -> None:
     app.add_handler(PollAnswerHandler(on_poll_answer))
     app.add_handler(CommandHandler("presenze", corrections_start, filters=filters.ChatType.PRIVATE))
+    app.add_handler(CommandHandler("sondaggio", poll_status))
     app.add_handler(CallbackQueryHandler(session_chosen, pattern=r"^fs:\d+$"))
     app.add_handler(CallbackQueryHandler(toggle, pattern=r"^fa:\d+:\d+$"))
 

@@ -261,4 +261,4 @@ async def test_session_saved_without_end(world: World) -> None:
     assert "\n📍 Vecchio\n" in info.text  # no coordinates: no Maps link
     assert "ore 20:00 – Vecchio" in poll.text
     await world.say(MARIO, "/allenamento oggi")
-    assert "🕗 20:00 ·" in world.last_private(MARIO).text
+    assert "\n🕗 20:00\n📍 Vecchio\n" in world.last_private(MARIO).text

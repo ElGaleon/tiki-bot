@@ -1,16 +1,12 @@
 """/meteo: forecast for the trainings of a day, at their start hour."""
 
-from datetime import date, datetime
-from html import escape
-
 from telegram import Update
 from telegram.ext import CommandHandler
 
-from ultimate_bot.config import TZ
-from ultimate_bot.core.timeutil import WEEKDAYS_IT, fmt_date, fmt_time_range, today
-from ultimate_bot.core.types import App, AppContext, Ctx, app_ctx
+from ultimate_bot.core.timeutil import today
+from ultimate_bot.core.types import App, Ctx, app_ctx
 from ultimate_bot.features.schedule import service as schedule
-from ultimate_bot.features.weather.service import fetch_forecast
+from ultimate_bot.features.schedule.handlers import trainings_text
 
 USAGE = (
     "Risponderò solo se mi chiami in questi modi:\n"
@@ -20,28 +16,6 @@ USAGE = (
     "/meteo dd/mm/yy\n"
     "/meteo dd/mm/yyyy"
 )
-NO_COORDS = "previsione non disponibile: luogo senza posizione"
-UNAVAILABLE = "previsione non disponibile"
-
-
-async def weather_text(ctx: AppContext, day: date, planned: list[schedule.Planned]) -> str:
-    title = f"{WEEKDAYS_IT[day.weekday()]} {fmt_date(day)}"
-    if not planned:
-        return f"🥏 Nessun allenamento {title}."
-    lines = [f"🌦️ <b>Meteo allenamento {title}</b>"]
-    for p in planned:
-        lines.append(
-            f"🕗 {fmt_time_range(p.start_time, p.end_time)} · 📍 {escape(p.location_name)}"
-        )
-        if p.cancelled:
-            lines.append("❌ annullato")
-        elif p.lat is None or p.lon is None:
-            lines.append(NO_COORDS)
-        else:
-            when = datetime.combine(day, p.start_time, tzinfo=TZ)
-            forecast = await fetch_forecast(ctx.http, p.lat, p.lon, when)
-            lines.append(forecast.describe() if forecast is not None else UNAVAILABLE)
-    return "\n".join(lines)
 
 
 async def weather_command(update: Update, context: Ctx) -> None:
@@ -58,7 +32,8 @@ async def weather_command(update: Update, context: Ctx) -> None:
     ctx = app_ctx(context)
     async with ctx.db() as db:
         planned = await schedule.trainings_on(db, day, today())
-    await message.reply_text(await weather_text(ctx, day, planned))
+    text = await trainings_text(ctx, day, planned, "🌦️ <b>Meteo allenamento")
+    await message.reply_text(text, disable_web_page_preview=True)
 
 
 def register(app: App) -> None:

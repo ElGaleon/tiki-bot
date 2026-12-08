@@ -133,10 +133,14 @@ async def statistics_data(
     """Leaderboard rows and weekly series, restricted to `player_ids` (empty = everyone)."""
     rows = await stats.compute(session, start, end, today)
     field = await stats.field_presence_dates(session, start, end, today, player_ids or None)
-    gym_dates = await gym.checkin_dates(session, start, end)
     if player_ids:
         rows = [r for r in rows if r.player.id in player_ids]
-        gym_dates = {pid: days for pid, days in gym_dates.items() if pid in player_ids}
+    keep = {r.player.id for r in rows}  # staff never in rows, so never in the gym series
+    gym_dates = {
+        pid: days
+        for pid, days in (await gym.checkin_dates(session, start, end)).items()
+        if pid in keep
+    }
     all_gym = [d for days in gym_dates.values() for d in days]
     return StatisticsData(
         rows, stats.weekly_totals(field, start, end), stats.weekly_totals(all_gym, start, end)

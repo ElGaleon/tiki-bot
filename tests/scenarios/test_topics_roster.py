@@ -115,6 +115,7 @@ async def test_invalid_birthdate(world: World) -> None:
     assert "Riprova" in world.last_private(MARIO).text
     assert await world.player(MARIO) is None
     await world.say(MARIO, "15/03/1998")
+    await world.click(MARIO, "No", world.last_private(MARIO))
     assert await world.player(MARIO) is not None
 
 

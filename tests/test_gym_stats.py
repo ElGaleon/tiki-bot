@@ -31,13 +31,12 @@ def test_weekly_percentage_cap() -> None:
     # 3 sessions in week 1, 1 in week 2 -> (2 + 1) / 4 = 75%.
     dates = [MON, MON + timedelta(days=1), MON + timedelta(days=2), MON + timedelta(days=8)]
     end = MON + timedelta(days=13)
-    assert gym.weekly_percentage(dates, MON, end, end + timedelta(days=1), MON) == 0.75
+    assert gym.weekly_percentage(dates, MON, end, end + timedelta(days=1)) == 0.75
 
 
 def test_weekly_percentage_no_finished_week() -> None:
     assert (
-        gym.weekly_percentage([MON], MON, MON + timedelta(days=3), MON + timedelta(days=3), MON)
-        is None
+        gym.weekly_percentage([MON], MON, MON + timedelta(days=3), MON + timedelta(days=3)) is None
     )
 
 

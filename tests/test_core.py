@@ -43,18 +43,14 @@ def test_previous_month_january() -> None:
 
 def test_counted_weeks_thursday_rule() -> None:
     # November 2026: Thursdays 5, 12, 19, 26 -> weeks starting 2, 9, 16, 23 Nov.
-    weeks = counted_weeks(
-        date(2026, 11, 1), date(2026, 11, 30), date(2026, 12, 7), date(2026, 1, 1)
-    )
+    weeks = counted_weeks(date(2026, 11, 1), date(2026, 11, 30), date(2026, 12, 7))
     assert weeks == [date(2026, 11, 2), date(2026, 11, 9), date(2026, 11, 16), date(2026, 11, 23)]
 
 
-def test_counted_weeks_only_finished_and_after_join() -> None:
-    weeks = counted_weeks(
-        date(2026, 11, 1), date(2026, 11, 30), date(2026, 11, 23), date(2026, 11, 10)
-    )
-    # Week of 16 Nov ended Sunday 22 (< today 23); week of 2 Nov is before the join week.
-    assert weeks == [date(2026, 11, 9), date(2026, 11, 16)]
+def test_counted_weeks_only_finished() -> None:
+    weeks = counted_weeks(date(2026, 11, 1), date(2026, 11, 30), date(2026, 11, 23))
+    # Week of 16 Nov ended Sunday 22 (< today 23); the week of 23 Nov has not.
+    assert weeks == [date(2026, 11, 2), date(2026, 11, 9), date(2026, 11, 16)]
 
 
 class _Admin:

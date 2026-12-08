@@ -17,6 +17,7 @@ async def test_unregistered_user_enters_after_registration(world: World) -> None
     await world.say(MARIO, "Mario")
     await world.say(MARIO, "Rossi")
     await world.say(MARIO, "15/03/1998")
+    await world.click(MARIO, "No", world.last_private(MARIO))
     assert world.tg.approved == [MARIO.id]
     assert "Richiesta di accesso al gruppo approvata" in world.last_private(MARIO).text
 

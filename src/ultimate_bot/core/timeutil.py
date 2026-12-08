@@ -30,6 +30,16 @@ def parse_date(text: str) -> date | None:
         return None
 
 
+def parse_day(text: str) -> date | None:
+    """'GG/MM/AAAA' or 'GG/MM/AA'; None if malformed or nonexistent."""
+    for fmt in ("%d/%m/%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(text.strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def parse_time(text: str) -> time | None:
     try:
         return datetime.strptime(text.strip(), "%H:%M").time()
@@ -76,18 +86,13 @@ def iso_weeks(start: date, end: date) -> list[date]:
     return weeks
 
 
-def counted_weeks(start: date, end: date, today_: date, since: date) -> list[date]:
-    """Mondays of ISO weeks counted for gym percentages.
+def counted_weeks(start: date, end: date, today_: date) -> list[date]:
+    """Mondays of ISO weeks counted for gym percentages, the same for every player.
 
-    A week counts when it is an ISO week of [start, end], it has already ended (Sunday
-    before today), and it is not before the player's first week.
+    A week counts when it is an ISO week of [start, end] and it has already ended
+    (Sunday before today).
     """
-    since_monday = week_monday(since)
-    return [
-        monday
-        for monday in iso_weeks(start, end)
-        if monday + timedelta(days=6) < today_ and monday >= since_monday
-    ]
+    return [monday for monday in iso_weeks(start, end) if monday + timedelta(days=6) < today_]
 
 
 def is_birthday(birthdate: date, today_: date) -> bool:

@@ -1,8 +1,11 @@
 from datetime import date, time
 
+from sqlalchemy import select
+
 from tests.scenarios.coverage import covers
 from tests.scenarios.world import ADMIN, GIULIA, LUCA, MARIO, User, World
 from ultimate_bot.db.models import SESSION_CANCELLED, EquipmentDuty, TrainingSession
+from ultimate_bot.features.field_attendance import service as attendance
 
 PLAN = "gym-plan"
 DUTY = "equipment-duty"
@@ -150,3 +153,66 @@ async def test_restart_does_not_pick_again(world: World) -> None:
     world.at("2026-11-26 16:00")
     await world.restart()
     assert len(_duty_messages(world)) == 1
+
+
+RECOMPUTE = "Ricalcolo dei responsabili materiale"
+
+
+async def _correct(world: World, sid: int, *users: User) -> None:
+    """Admin flips the presence of `users` on session `sid`."""
+    async with world.db.begin() as db:
+        for u in users:
+            player = await world.player(u)
+            assert player is not None
+            await attendance.toggle_admin(db, sid, player.id, ADMIN.id)
+
+
+async def _duty_ids(world: World, sid: int) -> set[int]:
+    async with world.db() as db:
+        rows = await db.execute(
+            select(EquipmentDuty.player_id).where(EquipmentDuty.session_id == sid)
+        )
+        return set(rows.scalars())
+
+
+@covers(DUTY, RECOMPUTE, "Ricalcolo dopo le correzioni")
+async def test_recompute_uses_corrected_attendance(world: World) -> None:
+    await _setup(world)
+    await world.register(GIULIA)
+    sid = await _day(world, THU, MARIO, LUCA)
+    await world.close_poll()
+    await _correct(world, sid, MARIO, LUCA, GIULIA)  # Mario, Luca absent; Giulia present
+    world.at("2026-11-26 23:00")
+    await world.say(ADMIN, "/responsabili")
+    reply = world.last_private(ADMIN).text
+    assert "aggiornati" in reply and _mentioned(reply, GIULIA)
+    assert f"tg://user?id={MARIO.id}" not in reply
+    giulia = await world.player(GIULIA)
+    assert giulia is not None and await _duty_ids(world, sid) == {giulia.id}
+    texts = _duty_messages(world)
+    assert len(texts) == 2 and texts[-1] == reply
+    poll = (await world.session(sid)).poll_message_id
+    assert world.topic("campo")[-1].reply_to == poll
+
+
+@covers(DUTY, RECOMPUTE, "Nessun presente al ricalcolo")
+async def test_recompute_without_presents_clears_duty(world: World) -> None:
+    await _setup(world)
+    sid = await _day(world, THU, MARIO)
+    await world.close_poll()
+    await _correct(world, sid, MARIO)
+    await world.say(ADMIN, "/responsabili")
+    assert "Nessun presente" in world.last_private(ADMIN).text
+    assert await _duty_ids(world, sid) == set()
+    assert len(_duty_messages(world)) == 1
+
+
+@covers(DUTY, RECOMPUTE, "Non admin")
+async def test_recompute_needs_admin(world: World) -> None:
+    await _setup(world)
+    sid = await _day(world, THU, MARIO)
+    await world.close_poll()
+    before = await _duty_ids(world, sid)
+    await world.say(MARIO, "/responsabili")
+    assert "Responsabili" not in world.last_private(MARIO).text
+    assert await _duty_ids(world, sid) == before and len(_duty_messages(world)) == 1

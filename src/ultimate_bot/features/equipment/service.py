@@ -2,13 +2,14 @@
 
 import random
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import date, timedelta
 from itertools import groupby
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.config import EQUIPMENT_DUTY_COUNT, EQUIPMENT_WINDOW_DAYS
+from ultimate_bot.core.timeutil import fmt_date, fmt_time
 from ultimate_bot.db.models import BY_SURNAME, SESSION_SCHEDULED, EquipmentDuty, Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.field_attendance import service as attendance
@@ -69,3 +70,27 @@ async def assign(
         select(Player).where(Player.id.in_(chosen)).order_by(*BY_SURNAME)
     )
     return list(players.scalars())
+
+
+async def reassign(
+    session: AsyncSession, training: Session, rng: random.Random | None = None
+) -> list[Player]:
+    """Drop the stored duty of `training` and pick again from who is present now."""
+    await session.execute(delete(EquipmentDuty).where(EquipmentDuty.session_id == training.id))
+    return await assign(session, training, rng)
+
+
+async def last_held(session: AsyncSession, today: date, days: int = 30) -> Session | None:
+    """The most recent held training of the last `days` days, today's once its poll closed."""
+    held = await stats.held_sessions(session, today - timedelta(days=days - 1), today, today)
+    return held[-1] if held else None
+
+
+def duty_text(training: Session, mentions: list[str], updated: bool = False) -> str:
+    """Group message listing the duty players (already HTML: mentions are escaped)."""
+    title = "Responsabili materiale aggiornati" if updated else "Responsabili materiale"
+    when = f"del {fmt_date(training.date)} " if updated else ""
+    return (
+        f"🎒 <b>{title}</b> per l'allenamento {when}delle {fmt_time(training.start_time)}: "
+        f"{', '.join(mentions)}"
+    )

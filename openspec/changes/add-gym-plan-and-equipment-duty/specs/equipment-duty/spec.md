@@ -29,3 +29,18 @@ Se i presenti sono meno di 4, sono tutti responsabili. Senza presenti il sistema
 #### Scenario: Riavvio dopo la chiusura
 - **WHEN** il bot si riavvia dopo che i responsabili di oggi sono già stati scelti
 - **THEN** il sistema non sceglie di nuovo e non invia un secondo messaggio
+
+### Requirement: Ricalcolo dei responsabili materiale
+Un admin SHALL poter ricalcolare con `/responsabili`, in chat privata, i responsabili materiale dell'ultimo allenamento tenuto negli ultimi 30 giorni. Il ricalcolo SHALL usare i presenti attuali, cioè le risposte al sondaggio con le correzioni degli admin, e gli stessi criteri della scelta alla chiusura. La nuova scelta SHALL sostituire quella salvata. Il sistema SHALL rispondere in privato con i responsabili e SHALL pubblicarli nel topic campo, in risposta al sondaggio. Senza presenti SHALL cancellare la scelta salvata e dirlo solo in privato. A chi non è admin o scrive nel gruppo SHALL rispondere come per gli altri comandi admin.
+
+#### Scenario: Ricalcolo dopo le correzioni
+- **WHEN** dopo la chiusura del sondaggio un admin segna presente chi non aveva votato e assenti gli altri, poi scrive `/responsabili` in privato
+- **THEN** i responsabili diventano i nuovi presenti, salvati al posto dei precedenti, e il sistema li scrive in privato e nel topic campo
+
+#### Scenario: Nessun presente al ricalcolo
+- **WHEN** un admin segna assenti tutti i presenti dell'ultimo allenamento e scrive `/responsabili`
+- **THEN** il sistema cancella i responsabili salvati, lo dice in privato e non scrive nel topic campo
+
+#### Scenario: Non admin
+- **WHEN** un giocatore che non è admin scrive `/responsabili` in privato
+- **THEN** il sistema non ricalcola nulla

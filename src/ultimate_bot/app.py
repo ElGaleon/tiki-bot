@@ -18,6 +18,7 @@ from ultimate_bot.core.types import APP_KEY, App, AppContext, Ctx
 from ultimate_bot.db.base import create_engine, create_sessionmaker
 from ultimate_bot.features.birthdays import handlers as birthdays
 from ultimate_bot.features.carpool import handlers as carpool
+from ultimate_bot.features.equipment import handlers as equipment
 from ultimate_bot.features.field_attendance import handlers as field_attendance
 from ultimate_bot.features.gym import handlers as gym
 from ultimate_bot.features.gym_plan import handlers as gym_plan
@@ -40,6 +41,7 @@ FEATURES = (
     roster,
     schedule,
     field_attendance,
+    equipment,
     gym,
     gym_plan,
     stats,
@@ -66,6 +68,7 @@ PRIVATE_COMMANDS = [
     BotCommand("annulla", "Annulla l'operazione in corso"),
     BotCommand("sondaggio", "Staff: risultati del sondaggio aperto"),
     BotCommand("presenze", "Coach: correggi presenze al campo"),
+    BotCommand("responsabili", "Coach: ricalcola i responsabili materiale"),
     BotCommand("palestra_correggi", "Coach: correggi check-in palestra"),
     BotCommand("scheda_aggiungi", "Coach: carica la scheda palestra"),
     BotCommand("ricorrenti", "Coach: allenamenti ricorrenti"),

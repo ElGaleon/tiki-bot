@@ -335,6 +335,16 @@ async def set_season(session: AsyncSession, start: date, end: date, today: date)
     return season
 
 
+MAX_PERIOD_DAYS = 366
+
+
+def season_period(season: Season | None, today: date) -> tuple[date, date]:
+    """The season up to today; without a season, the last year. Start > end before the season."""
+    if season is None:
+        return today - timedelta(days=MAX_PERIOD_DAYS - 1), today
+    return season.start_date, min(season.end_date, today)
+
+
 def counting_period(season: Season | None, start: date, end: date) -> tuple[date, date] | None:
     """[start, end] clipped to the season, where attendance counts; None when outside it."""
     if season is None:

@@ -96,7 +96,7 @@ def chosen_period(season: Season | None) -> tuple[date, date] | None:
                 return None
             start, end = picked
         else:
-            start, end = data.season_period(season, now)
+            start, end = schedule.season_period(season, now)
     if error := data.period_error(start, end):
         st.error(error)
         return None
@@ -253,7 +253,7 @@ def main() -> None:
             "Persone", list(names), default=list(names), format_func=lambda pid: names[pid]
         )
         kinds = st.multiselect("Tipo evento", data.KINDS, default=data.KINDS)
-    period = chosen_period(season) if page == STATS else data.season_period(season, today())
+    period = chosen_period(season) if page == STATS else schedule.season_period(season, today())
     if period is None:
         return
     start, end = period

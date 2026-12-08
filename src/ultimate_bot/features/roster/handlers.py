@@ -34,6 +34,7 @@ HELP = (
     "/allenamento oggi|domani|GG/MM/AAAA – c'è allenamento?\n"
     "/classifica – presenze del mese\n"
     "/stats GG/MM/AAAA GG/MM/AAAA – presenze in un periodo\n"
+    "/mie_stats – le tue presenze della stagione\n"
     "/sito – link al sito statistiche\n"
     "/paste – chi deve portare le paste\n\n"
     "Staff, coach e capitani: /sondaggio\n"

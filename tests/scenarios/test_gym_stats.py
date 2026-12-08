@@ -46,7 +46,7 @@ async def test_weekly_target(world: World) -> None:
         await _photo_on(world, date(2026, 11, d))
     world.at("2026-12-01 10:00")
     await world.say(MARIO, "/stats 16/11/2026 29/11/2026")
-    assert "Mario Rossi – 4 (obiettivo 75%)" in world.last_private(MARIO).text
+    assert "Rossi Mario – 4 (obiettivo 75%)" in world.last_private(MARIO).text
     await world.say(MARIO, "/stats 30/11/2026 01/12/2026")
     assert "(obiettivo n/d)" in world.last_private(MARIO).text
 
@@ -63,7 +63,7 @@ async def test_admin_removes_gym_day(world: World) -> None:
     await world.click(ADMIN, "✅ 20/11", world.last_private(ADMIN))
     assert await world.gym_days(MARIO) == []
     await world.say(MARIO, "/classifica")
-    assert "Mario Rossi – 0 " in world.last_private(MARIO).text
+    assert "Rossi Mario – 0 " in world.last_private(MARIO).text
     await world.click(ADMIN, "· 21/11", world.last_private(ADMIN))  # admins can also add
     assert await world.gym_days(MARIO) == [date(2026, 11, 21)]
 
@@ -95,8 +95,8 @@ async def test_leaderboard_mid_month(world: World) -> None:
     await world.say(LUCA, "/classifica", chat="group", thread="generale")
     text = world.topic("generale")[-1].text
     assert "01/12/2026 – 15/12/2026" in text
-    assert "Mario Rossi – 2/2" in text  # 30/11 is last month
-    assert "Luca Bianchi – 1 " in text
+    assert "Rossi Mario – 2/2" in text  # 30/11 is last month
+    assert "Bianchi Luca – 1 " in text
 
 
 @covers(STATS, "Statistiche per intervallo", "Intervallo valido", "Intervallo invertito")
@@ -118,7 +118,7 @@ async def test_range_stats_and_cancelled_training(world: World) -> None:
     await world.say(MARIO, "/stats 01/09/2026 30/11/2026")
     assert "01/09/2026 – 30/11/2026" in world.last_private(MARIO).text
     await world.say(MARIO, "/stats 01/12/2026 08/12/2026")
-    assert "Mario Rossi – 7/7 (100%)" in world.last_private(MARIO).text
+    assert "Rossi Mario – 7/7 (100%)" in world.last_private(MARIO).text
     await world.say(MARIO, "/stats 30/11/2026 01/09/2026")
     assert "GG/MM/AAAA" in world.last_private(MARIO).text
 

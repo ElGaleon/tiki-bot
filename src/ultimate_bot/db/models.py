@@ -42,7 +42,8 @@ class Player(Base):
 
     @property
     def full_name(self) -> str:
-        return f"{self.first_name} {self.last_name}".strip()
+        """Cognome Nome: the team lists players by surname."""
+        return f"{self.last_name} {self.first_name}".strip()
 
     @property
     def sort_key(self) -> tuple[str, str]:

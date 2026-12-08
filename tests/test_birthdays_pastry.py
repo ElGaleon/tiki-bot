@@ -26,5 +26,5 @@ async def test_pastry_add_settle_and_list(db: AsyncSession) -> None:
     assert await pastry.settle(db, late.id) is None
     assert [e.reason for e, _ in await pastry.open_entries(db)] == ["compleanno"]
     assert pastry.format_list(await pastry.open_entries(db), with_mentions=False) == (
-        "• Mario Rossi (compleanno)"
+        "• Rossi Mario (compleanno)"
     )

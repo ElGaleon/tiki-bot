@@ -54,14 +54,14 @@ async def test_staff_out_of_leaderboard_until_unflagged(world: World) -> None:
 
     await world.say(MARIO, "/classifica")
     board = world.last_private(MARIO).text
-    assert "Mario Rossi – 1/1" in board and "Giulia" not in board
+    assert "Rossi Mario – 1/1" in board and "Giulia" not in board
 
     await world.say(ADMIN, "/giocatori")
     await world.click(ADMIN, "Giulia", world.last_private(ADMIN))
     await world.click(ADMIN, "Staff: sì", world.last_private(ADMIN))
     assert "Staff: no" in world.last_private(ADMIN).text
     await world.say(MARIO, "/classifica")
-    assert "Giulia Verdi – 1/1" in world.last_private(MARIO).text
+    assert "Verdi Giulia – 1/1" in world.last_private(MARIO).text
 
     await world.click(ADMIN, "Staff: no", world.last_private(ADMIN))
     await world.say(MARIO, "/classifica")
@@ -101,9 +101,9 @@ async def test_poll_results_for_staff_only(world: World) -> None:
     await world.say(ADMIN, "/sondaggio")  # admin, not even registered
     text = world.last_private(ADMIN).text
     assert "📊 <b>Sondaggio gio 26/11/2026</b>\n🕗 20:00–22:00\n📍" in text
-    assert "✅ Presenti (2): Mario Rossi, Giulia Verdi" in text
+    assert "✅ Presenti (2): Rossi Mario, Verdi Giulia" in text
     assert "❌ Assenti (0): —" in text
-    assert "⏳ Non votanti (1): Luca Bianchi" in text
+    assert "⏳ Non votanti (1): Bianchi Luca" in text
 
     await world.say(GIULIA, "/sondaggio")  # staff, not admin
     assert "✅ Presenti (2)" in world.last_private(GIULIA).text

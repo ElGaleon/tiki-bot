@@ -120,4 +120,4 @@ async def test_correction_after_close_counts_in_stats(world: World) -> None:
     await world.click(ADMIN, "Luca", world.last_private(ADMIN))
     assert await world.presence(sid) == {"Luca": True}
     await world.say(LUCA, "/classifica")
-    assert "Luca Bianchi – 1/1" in world.last_private(LUCA).text
+    assert "Bianchi Luca – 1/1" in world.last_private(LUCA).text

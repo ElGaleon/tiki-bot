@@ -37,8 +37,8 @@ async def test_late_joiner_has_same_denominator(world: World) -> None:
     await _november(world)
     await world.say(MARIO, "/classifica")
     board = world.last_private(MARIO).text
-    assert "Mario Rossi – 4/4 (100%)" in board
-    assert "Luca Bianchi – 2/4 (50%)" in board
+    assert "Rossi Mario – 4/4 (100%)" in board
+    assert "Bianchi Luca – 2/4 (50%)" in board
 
 
 @covers(STATS, FIELD_PCT, "Correzione su un allenamento prima della registrazione")
@@ -48,7 +48,7 @@ async def test_correction_before_joining_stays_within_100(world: World) -> None:
     await world.click(ADMIN, "05/11", world.last_private(ADMIN))
     await world.click(ADMIN, "Luca", world.last_private(ADMIN))
     await world.say(MARIO, "/classifica")
-    assert "Luca Bianchi – 3/4 (75%)" in world.last_private(MARIO).text
+    assert "Bianchi Luca – 3/4 (75%)" in world.last_private(MARIO).text
 
 
 @covers(GYM, "Percentuale obiettivo settimanale", "Registrazione a metà periodo")
@@ -61,7 +61,7 @@ async def test_gym_weeks_same_for_late_joiner(world: World) -> None:
         await world.photo(LUCA)
     world.at("2026-12-01 10:00")
     await world.say(LUCA, "/stats 02/11/2026 29/11/2026")
-    assert "Luca Bianchi – 4 (obiettivo 50%)" in world.last_private(LUCA).text
+    assert "Bianchi Luca – 4 (obiettivo 50%)" in world.last_private(LUCA).text
 
 
 async def _season(world: World, start: str, end: str) -> None:

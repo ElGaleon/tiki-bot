@@ -165,7 +165,7 @@ async def test_link_opens_statistics_of_last_four_weeks(dashboard_db: World) -> 
     totale = app.dataframe[0].value
     assert list(totale.columns) == TOTALE
     assert totale.values.tolist() == [
-        ["Mario Rossi", 2, 2, 4, 50.0], ["Luca Bianchi", 2, 3, 5, 40.0]
+        ["Rossi Mario", 2, 2, 4, 50.0], ["Bianchi Luca", 2, 3, 5, 40.0]
     ]  # fmt: skip
 
 
@@ -197,14 +197,14 @@ async def test_gym_slots_cap_at_two(world: World) -> None:
     gym = data.summary_table(frame, data.GYM, " Palestra")
     assert list(gym.columns) == ["Giocatore", "Presenze Palestra", "Assenze Palestra", "Eventi",
                                  "% Totale"]  # fmt: skip
-    assert gym.values.tolist() == [["Luca Bianchi", 2, 0, 2, 100.0], ["Mario Rossi", 0, 2, 2, 0.0]]
+    assert gym.values.tolist() == [["Bianchi Luca", 2, 0, 2, 100.0], ["Rossi Mario", 0, 2, 2, 0.0]]
 
 
 @covers(CAP, EVENTS, "Settimana in corso")
 async def test_current_week_counts_only_gym_presences(world: World) -> None:
     await two_weeks(world)
     frame = data.of_kind(await events(world, date(2026, 11, 30), DEC_3), data.GYM)
-    assert frame[["Giocatore", "Presente"]].values.tolist() == [["Luca Bianchi", True]]
+    assert frame[["Giocatore", "Presente"]].values.tolist() == [["Bianchi Luca", True]]
 
 
 @covers(CAP, EVENTS, "Presenze prima della registrazione")
@@ -226,7 +226,7 @@ async def test_statistics_chosen_range(world: World) -> None:
     await two_weeks(world)
     frame = await events(world, date(2026, 12, 1), DEC_3)
     assert data.summary_table(frame).values.tolist() == [
-        ["Luca Bianchi", 2, 0, 2, 100.0], ["Mario Rossi", 1, 0, 1, 100.0]
+        ["Bianchi Luca", 2, 0, 2, 100.0], ["Rossi Mario", 1, 0, 1, 100.0]
     ]  # fmt: skip
     field = data.summary_table(frame, data.FIELD, " Campo")
     assert list(field.columns)[1:3] == ["Presenze Campo", "Assenze Campo"]
@@ -253,7 +253,7 @@ async def test_statistics_people_filter(world: World) -> None:
     await two_weeks(world)
     luca = await player_id(world, LUCA)
     frame = data.select(await events(world, NOV_26, DEC_3), {luca}, data.KINDS)
-    assert set(frame["Giocatore"]) == {"Luca Bianchi"}
+    assert set(frame["Giocatore"]) == {"Bianchi Luca"}
     assert data.share(frame) == 40.0
 
 
@@ -279,11 +279,11 @@ async def test_year_grid(world: World) -> None:
     matrix = data.year_matrix(week, frame)
     keys = [c.key for c in data.year_columns(week)]
     assert matrix[["Giocatore", *keys]].values.tolist() == [
-        ["Luca Bianchi", True, True, True], ["Mario Rossi", True, False, False]
+        ["Bianchi Luca", True, True, True], ["Rossi Mario", True, False, False]
     ]  # fmt: skip
     assert matrix[data.SHARE_NAMES].values.tolist() == [[50.0, 50.0, 50.0], [33.3, 100.0, 0.0]]
     html = views.year_table(matrix, data.year_columns(week))
-    assert html.count("checked") == 4 and "Luca Bianchi" in html
+    assert html.count("checked") == 4 and "Bianchi Luca" in html
 
 
 @covers(CAP, "Scheda del giocatore", "Scheda")
@@ -309,5 +309,5 @@ def test_site_lists_players_by_surname() -> None:
     frame = data.event_rows(
         players, [TrainingSession(id=1, date=NOV_26)], {(1, 1): True, (2, 1): True}, {}, [], DEC_3
     )
-    assert data.summary_table(frame)["Giocatore"].tolist() == ["Zeno Alfa", "Anna Zeta"]
-    assert data.year_matrix(frame, frame)["Giocatore"].tolist() == ["Zeno Alfa", "Anna Zeta"]
+    assert data.summary_table(frame)["Giocatore"].tolist() == ["Alfa Zeno", "Zeta Anna"]
+    assert data.year_matrix(frame, frame)["Giocatore"].tolist() == ["Alfa Zeno", "Zeta Anna"]

@@ -81,9 +81,9 @@ def event_rows(
 ) -> pd.DataFrame:
     """One row per player and counted event, in calendar order (trainings, then the gym slots).
 
-    A training counts from the player's registration, or earlier when an answer was recorded;
-    non-voters are absent. A gym slot is present when the week has that many check-ins; a
-    missed slot counts only once the week is over and the player had joined by then.
+    Every held training counts for every player, as in `/stats`: no answer means absent.
+    A gym slot is present when the week has that many check-ins; a
+    missed slot counts once the week is over, for every player, as `/stats` does.
     """
     players = list(players)  # in display order (surname): `rango` keeps it
     events = [_Event(t.date, FIELD, f"{t.date:%d/%m}", training_id=t.id) for t in trainings]
@@ -95,13 +95,11 @@ def event_rows(
     for order, e in enumerate(events):
         for rank, p in enumerate(players):
             if e.training_id is not None:
-                answer = answers.get((p.id, e.training_id))
-                present = bool(answer)
-                counted = answer is not None or e.day >= p.joined_on
+                present = answers.get((p.id, e.training_id), False)
+                counted = True
             else:
                 present = per_week[p.id][e.day] > e.slot
-                week_end = e.day + timedelta(days=6)
-                counted = present or p.joined_on <= week_end < today
+                counted = present or e.day + timedelta(days=6) < today
             if counted:
                 row = (
                     p.id,

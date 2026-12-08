@@ -152,6 +152,7 @@ TOTALE = ["Giocatore", "Presenze", "Assenze", "Eventi", "% Totale"]
 
 @covers(CAP, "Pagine del sito", "Menu")
 @covers(CAP, "Statistiche di squadra", "Ultime settimane")
+@covers(CAP, "Eventi contati", "Mai in palestra")
 async def test_link_opens_statistics_of_last_four_weeks(dashboard_db: World) -> None:
     await two_weeks(dashboard_db)
     app = site()
@@ -161,12 +162,14 @@ async def test_link_opens_statistics_of_last_four_weeks(dashboard_db: World) -> 
     assert page.options == views.PAGES and page.value == "Statistiche"
     assert app.sidebar.radio[1].value == data.LAST_WEEKS and app.sidebar.number_input[0].value == 4
     assert app.caption[0].value == "05/11/2026 – 03/12/2026"
-    assert [m.value for m in app.metric] == ["44.4%", "75.0%", "20.0%"]
+    assert [m.value for m in app.metric] == ["19.0%", "75.0%", "5.9%"]
     totale = app.dataframe[0].value
     assert list(totale.columns) == TOTALE
     assert totale.values.tolist() == [
-        ["Rossi Mario", 2, 2, 4, 50.0], ["Bianchi Luca", 2, 3, 5, 40.0]
+        ["Rossi Mario", 2, 8, 10, 20.0], ["Bianchi Luca", 2, 9, 11, 18.2]
     ]  # fmt: skip
+    gym = app.dataframe[2].value  # Mario never went: every finished week is missed
+    assert gym.values.tolist()[-1] == ["Rossi Mario", 0, 8, 8, 0.0]
 
 
 @pytest.mark.parametrize("page", views.PAGES)
@@ -207,14 +210,14 @@ async def test_current_week_counts_only_gym_presences(world: World) -> None:
     assert frame[["Giocatore", "Presente"]].values.tolist() == [["Bianchi Luca", True]]
 
 
-@covers(CAP, EVENTS, "Presenze prima della registrazione")
-def test_events_before_registration_need_an_answer() -> None:
+@covers(CAP, EVENTS, "Allenamenti prima della registrazione")
+def test_trainings_before_registration_count() -> None:
     player = Player(id=1, first_name="Mario", last_name="Rossi", joined_on=date(2026, 12, 1))
     days = (date(2026, 11, 23), NOV_26, DEC_3)
     trainings = [TrainingSession(id=i, date=d) for i, d in enumerate(days, 1)]
     frame = data.event_rows([player], trainings, {(1, 1): True}, {}, [], date(2026, 12, 8))
     assert frame[["Data", "Presente"]].values.tolist() == [
-        [date(2026, 11, 23), True], [DEC_3, False]
+        [date(2026, 11, 23), True], [NOV_26, False], [DEC_3, False]
     ]  # fmt: skip
 
 

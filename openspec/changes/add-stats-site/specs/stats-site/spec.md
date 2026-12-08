@@ -36,7 +36,7 @@ Il sito SHALL avere una barra laterale con la scelta della pagina tra "Statistic
 - **THEN** vede "Statistiche" delle ultime 4 settimane e può scegliere "Anno" o "Giocatore"
 
 ### Requirement: Eventi contati
-Il sito SHALL contare come eventi gli allenamenti tenuti, con gli stessi criteri di `/stats`, e due eventi palestra per ogni settimana ISO con il giovedì nel periodo, uno per check-in dell'obiettivo settimanale. Il k-esimo evento palestra della settimana SHALL essere presente se il giocatore ha almeno k check-in quella settimana; i check-in oltre il secondo non contano. Un evento palestra mancato SHALL contare solo a settimana finita. Un allenamento senza risposta SHALL contare come assenza. Gli eventi prima della registrazione del giocatore SHALL contare solo se ha una presenza o una risposta registrata.
+Il sito SHALL contare come eventi gli allenamenti tenuti, con gli stessi criteri di `/stats`, e due eventi palestra per ogni settimana ISO con il giovedì nel periodo, uno per check-in dell'obiettivo settimanale. Il k-esimo evento palestra della settimana SHALL essere presente se il giocatore ha almeno k check-in quella settimana; i check-in oltre il secondo non contano. Un evento palestra mancato SHALL contare come assenza a settimana finita, per ogni giocatore e anche se non è mai andato in palestra, come `/stats`. Un allenamento senza risposta SHALL contare come assenza. Ogni allenamento tenuto SHALL contare per ogni giocatore, anche prima della sua registrazione, come `/stats`.
 
 #### Scenario: Check-in oltre l'obiettivo
 - **WHEN** Luca ha fatto 3 check-in in una settimana finita e Mario nessuno
@@ -46,9 +46,13 @@ Il sito SHALL contare come eventi gli allenamenti tenuti, con gli stessi criteri
 - **WHEN** nella settimana in corso Luca ha fatto 1 check-in e Mario nessuno
 - **THEN** Luca ha 1 presenza palestra su 1 e a Mario non viene contata nessuna assenza
 
-#### Scenario: Presenze prima della registrazione
-- **WHEN** un admin ha segnato un giocatore presente a un allenamento precedente alla sua registrazione
-- **THEN** quell'allenamento conta per lui, mentre quelli precedenti senza risposta no
+#### Scenario: Mai in palestra
+- **WHEN** Mario non ha mai fatto palestra e nel periodo ci sono 4 settimane finite
+- **THEN** Mario ha 0 presenze palestra su 8, cioè 0%
+
+#### Scenario: Allenamenti prima della registrazione
+- **WHEN** un admin ha segnato un giocatore presente a un allenamento precedente alla sua registrazione e a un altro non ha segnato niente
+- **THEN** il primo conta come presenza e l'altro come assenza
 
 ### Requirement: Statistiche di squadra
 La pagina "Statistiche" SHALL mostrare tre tabelle, "Totale", "Presenze Campo" e "Presenze Palestra", con per ogni giocatore presenze, assenze, eventi e percentuale, ordinate per percentuale decrescente e, a parità, per cognome. Griglia e scelta del giocatore SHALL elencare i giocatori per cognome. Le percentuali SHALL essere verdi da 78%, gialle da 63% e rosse sotto. Il periodo SHALL essere scelto tra "Ultime N settimane" (di default 4), "Range date" e "Tutta la stagione", sempre limitato alla stagione.

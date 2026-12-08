@@ -29,9 +29,9 @@
 ### Eventi
 - Tutte le pagine lavorano su un `DataFrame` lungo costruito da `dashboard/data.py::load_events`: una riga per giocatore ed evento contato (`player_id`, `Giocatore`, `Data`, `Settimana`, `Tipo`, `Evento`, `ordine`, `Presente`). Percentuali = presenze / eventi, come nel vecchio sito.
 - Allenamenti: `stats.held_sessions` (stesso criterio "tenuto" di `/stats`) e `stats.field_answers`; senza risposta = assente.
-- Palestra: due eventi "Pal" per settimana ISO con il giovedì nel periodo (obiettivo 2); il k-esimo è presente con almeno k check-in. Un "Pal" mancato conta solo a settimana finita, come il vecchio sito escludeva le assenze palestra della settimana in corso.
-- Registrazione: prima di `joined_on` un evento conta solo con una risposta (campo) o una presenza (palestra), così le presenze inserite a mano prima della registrazione valgono senza assenze fittizie.
-- Differenza da `/stats`: `/stats` dà a tutti gli stessi allenamenti dovuti e conta la palestra solo sulle settimane finite; il sito segue il vecchio foglio. Le presenze assolute coincidono.
+- Palestra: due eventi "Pal" per settimana ISO con il giovedì nel periodo (obiettivo 2); il k-esimo è presente con almeno k check-in. Un "Pal" mancato conta come assenza a settimana finita per tutti, come `/stats`; nella settimana in corso contano solo i "Pal" fatti.
+- Registrazione: `joined_on` non conta sul sito; ogni allenamento tenuto e ogni settimana finita contano per tutti, come `/stats`. Una cella senza casella nella griglia Anno è solo un "Pal" della settimana in corso non ancora fatto.
+- Differenza da `/stats`: `/stats` ignora i check-in della settimana in corso; il sito li conta, come il vecchio foglio. Le presenze assolute coincidono.
 
 ### Tabelle e grafici
 - Funzioni pure in `dashboard/data.py` (testabili senza Streamlit): `summary_table`, `kind_table`, `year_matrix`, `year_columns`, `pie_frame`, `player_events`.

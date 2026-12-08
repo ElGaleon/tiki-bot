@@ -83,3 +83,12 @@ async def test_winners_ties_and_zero(db: AsyncSession) -> None:
 async def test_unjoined_player_excluded(db: AsyncSession) -> None:
     await make_player(db, 1, joined_on=date(2026, 12, 15))
     assert await stats.compute(db, date(2026, 11, 1), date(2026, 11, 30), date(2026, 12, 20)) == []
+
+
+async def test_late_joiner_with_attendance_included(db: AsyncSession) -> None:
+    # Presences entered by an admin before the player registered still count.
+    p = await make_player(db, 1, joined_on=date(2026, 12, 5))
+    s = await schedule.add_extra(db, date(2026, 11, 23), time(20), schedule.Place("Parco"))
+    await attendance.toggle_admin(db, s.id, p.id, 99)
+    rows = await stats.compute(db, date(2026, 11, 1), date(2026, 11, 30), date(2026, 12, 20))
+    assert [(r.player.id, r.field_present, r.field_held) for r in rows] == [(p.id, 1, 1)]

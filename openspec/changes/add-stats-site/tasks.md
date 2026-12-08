@@ -21,3 +21,10 @@
 ## 5. Checks
 
 - [x] 5.1 Run `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src`
+
+## 6. Layout del vecchio sito
+
+- [x] 6.1 `stats/service.py`: `held_sessions` and `field_answers`; remove `attendance_sheet`, `player_history`, `field_presence_dates`, `weekly_totals`, `gym_slots`, `group_field`, `group_gym`
+- [x] 6.2 `dashboard/data.py`: events frame (`event_rows`, `load_events`) and pure tables for Statistiche, Anno and Giocatore; verify scenario tests for "Eventi contati", "Statistiche di squadra", "Presenze della stagione", "Scheda del giocatore"
+- [x] 6.3 `dashboard/views.py` + `app.py`: one script with sidebar page radio and filters; remove month registers and weekly charts; verify an `AppTest` run of each page
+- [x] 6.4 Run `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src`

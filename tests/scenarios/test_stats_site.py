@@ -14,10 +14,10 @@ from streamlit.testing.v1 import AppTest
 
 from tests.scenarios.coverage import covers
 from tests.scenarios.world import LUCA, MARIO, STRANGER, User, World
-from ultimate_bot.dashboard import data
+from ultimate_bot.dashboard import data, views
 from ultimate_bot.dashboard.__main__ import APP
+from ultimate_bot.db.models import Player, TrainingSession
 from ultimate_bot.features.schedule import service as schedule
-from ultimate_bot.features.stats import service as stats
 
 CAP = "stats-site"
 TOKEN = "t" * 40
@@ -44,27 +44,15 @@ async def two_weeks(world: World) -> None:
     await world.photo(LUCA)
 
 
-async def sheet(world: World, first: date) -> stats.AttendanceSheet:
-    end = data.Month(first, first, None).end
+async def events(world: World, start: date, end: date) -> pd.DataFrame:
     async with world.db() as db:
-        return await stats.attendance_sheet(db, first, end, world.clock.now().date())
-
-
-async def statistics(
-    world: World, start: date, end: date, ids: set[int] | None = None
-) -> data.StatisticsData:
-    async with world.db() as db:
-        return await data.statistics_data(db, start, end, world.clock.now().date(), ids or set())
+        return await data.load_events(db, start, end, world.clock.now().date())
 
 
 async def player_id(world: World, user: User) -> int:
     player = await world.player(user)
     assert player is not None
     return player.id
-
-
-def row(frame: pd.DataFrame, name: str) -> list[str]:
-    return [str(v) for v in frame.loc[name]]
 
 
 @covers(CAP, "Link al sito", "Giocatore registrato")
@@ -149,72 +137,99 @@ def test_launcher_refuses_short_token(monkeypatch: pytest.MonkeyPatch) -> None:
         main()
 
 
-def run_page(name: str) -> None:
-    from ultimate_bot.dashboard import views
-
-    getattr(views, name)()
-
-
 @pytest.fixture
 def dashboard_db(world: World, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("DATABASE_URL", world.db_url)
     return world
 
 
-@covers(CAP, "Pagine del sito", "Menu")
-async def test_link_opens_field_register_with_menu(dashboard_db: World) -> None:
-    await two_weeks(dashboard_db)
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
-    assert not app.exception
-    assert app.title[0].value == "🥏 Presenze campo"
-    assert app.subheader[0].value == "dicembre 2026"
-    from ultimate_bot.dashboard.views import PAGES
+def site() -> AppTest:
+    return AppTest.from_file(str(APP), default_timeout=30).run()
 
-    assert [title for title, _, _ in PAGES] == [
-        "Presenze campo", "Presenze palestra", "Statistiche", "Giocatore"
+
+TOTALE = ["Giocatore", "Presenze", "Assenze", "Eventi", "% Totale"]
+
+
+@covers(CAP, "Pagine del sito", "Menu")
+@covers(CAP, "Statistiche di squadra", "Ultime settimane")
+async def test_link_opens_statistics_of_last_four_weeks(dashboard_db: World) -> None:
+    await two_weeks(dashboard_db)
+    app = site()
+    assert not app.exception, app.exception
+    assert app.title[0].value == "Statistiche presenze"
+    page = app.sidebar.radio[0]
+    assert page.options == views.PAGES and page.value == "Statistiche"
+    assert app.sidebar.radio[1].value == data.LAST_WEEKS and app.sidebar.number_input[0].value == 4
+    assert app.caption[0].value == "05/11/2026 – 03/12/2026"
+    assert [m.value for m in app.metric] == ["44.4%", "75.0%", "20.0%"]
+    totale = app.dataframe[0].value
+    assert list(totale.columns) == TOTALE
+    assert totale.values.tolist() == [
+        ["Mario Rossi", 2, 2, 4, 50.0], ["Luca Bianchi", 2, 3, 5, 40.0]
     ]  # fmt: skip
 
 
-@pytest.mark.parametrize("page", ["gym_page", "statistics_page", "player_page"])
+@pytest.mark.parametrize("page", views.PAGES)
 async def test_every_page_renders(dashboard_db: World, page: str) -> None:
     await two_weeks(dashboard_db)
-    app = AppTest.from_function(run_page, args=(page,), default_timeout=30).run()
+    app = site()
+    app.sidebar.radio[0].set_value(page).run()
     assert not app.exception, app.exception
+    assert len(app.metric) == 3
 
 
-async def test_month_buttons_move_both_registers(dashboard_db: World) -> None:
-    await two_weeks(dashboard_db)
-    app = AppTest.from_function(run_page, args=("field_page",), default_timeout=30).run()
-    app.button[0].click().run()  # ← novembre 2026
-    assert app.subheader[0].value == "novembre 2026"
-    assert app.button[1].disabled is False  # dicembre is reachable again
-    assert "1 allenamenti" in app.caption[0].value
+EVENTS = "Eventi contati"
 
 
-STATS = "Statistiche con filtri"
+async def finished_gym_week(world: World) -> None:
+    """Luca at the gym Thu 3/12 (from two_weeks), Fri 4/12 and Sat 5/12; then Tue 8/12."""
+    for day in ("2026-12-04 10:00", "2026-12-05 10:00"):
+        world.at(day)
+        await world.photo(LUCA)
+    world.at("2026-12-08 10:00")
 
 
-@covers(CAP, STATS, "Mese corrente")
-async def test_statistics_default_is_current_month(world: World) -> None:
+@covers(CAP, EVENTS, "Check-in oltre l'obiettivo")
+async def test_gym_slots_cap_at_two(world: World) -> None:
     await two_weeks(world)
-    default_label, (start, end) = next(iter(data.shortcuts(DEC_3, None).items()))
-    assert default_label == "Mese corrente" and (start, end) == (date(2026, 12, 1), DEC_3)
-    result = await statistics(world, start, end)
-    field = data.leaderboard_frame(result.rows, "presenze", field=True)
-    assert field.to_dict("records") == [
-        {"Giocatore": "Luca Bianchi", "Presenze": "1/1", "%": "100%"},
-        {"Giocatore": "Mario Rossi", "Presenze": "1/1", "%": "100%"},
-    ]
+    await finished_gym_week(world)
+    frame = await events(world, date(2026, 11, 30), date(2026, 12, 6))
+    gym = data.summary_table(frame, data.GYM, " Palestra")
+    assert list(gym.columns) == ["Giocatore", "Presenze Palestra", "Assenze Palestra", "Eventi",
+                                 "% Totale"]  # fmt: skip
+    assert gym.values.tolist() == [["Luca Bianchi", 2, 0, 2, 100.0], ["Mario Rossi", 0, 2, 2, 0.0]]
+
+
+@covers(CAP, EVENTS, "Settimana in corso")
+async def test_current_week_counts_only_gym_presences(world: World) -> None:
+    await two_weeks(world)
+    frame = data.of_kind(await events(world, date(2026, 11, 30), DEC_3), data.GYM)
+    assert frame[["Giocatore", "Presente"]].values.tolist() == [["Luca Bianchi", True]]
+
+
+@covers(CAP, EVENTS, "Presenze prima della registrazione")
+def test_events_before_registration_need_an_answer() -> None:
+    player = Player(id=1, first_name="Mario", last_name="Rossi", joined_on=date(2026, 12, 1))
+    days = (date(2026, 11, 23), NOV_26, DEC_3)
+    trainings = [TrainingSession(id=i, date=d) for i, d in enumerate(days, 1)]
+    frame = data.event_rows([player], trainings, {(1, 1): True}, {}, [], date(2026, 12, 8))
+    assert frame[["Data", "Presente"]].values.tolist() == [
+        [date(2026, 11, 23), True], [DEC_3, False]
+    ]  # fmt: skip
+
+
+STATS = "Statistiche di squadra"
 
 
 @covers(CAP, STATS, "Periodo scelto")
-async def test_statistics_chosen_period(world: World) -> None:
+async def test_statistics_chosen_range(world: World) -> None:
     await two_weeks(world)
-    result = await statistics(world, date(2026, 11, 1), DEC_3)
-    field = data.leaderboard_frame(result.rows, "presenze", field=True)
-    assert field["Presenze"].tolist() == ["2/2", "1/2"]
-    assert field["Giocatore"].tolist() == ["Mario Rossi", "Luca Bianchi"]
-    assert data.field_team_line(result.rows) == "Squadra: 3/4 · presenza 75%"
+    frame = await events(world, date(2026, 12, 1), DEC_3)
+    assert data.summary_table(frame).values.tolist() == [
+        ["Luca Bianchi", 2, 0, 2, 100.0], ["Mario Rossi", 1, 0, 1, 100.0]
+    ]  # fmt: skip
+    field = data.summary_table(frame, data.FIELD, " Campo")
+    assert list(field.columns)[1:3] == ["Presenze Campo", "Assenze Campo"]
 
 
 @covers(CAP, STATS, "Periodo non valido")
@@ -225,107 +240,74 @@ def test_statistics_invalid_period() -> None:
 
 
 @covers(CAP, STATS, "Stagione")
-async def test_statistics_season_shortcut(world: World) -> None:
+async def test_statistics_whole_season(world: World) -> None:
     async with world.db.begin() as db:
         season = await schedule.set_season(db, date(2026, 9, 1), date(2027, 6, 30), DEC_3)
-    assert data.shortcuts(DEC_3, season)["Stagione"] == (date(2026, 9, 1), DEC_3)
-    assert "Stagione" not in data.shortcuts(date(2026, 8, 1), season)
+    assert data.season_period(season, DEC_3) == (date(2026, 9, 1), DEC_3)
+    assert data.season_period(None, DEC_3) == (date(2025, 12, 3), DEC_3)
+    assert data.last_weeks(DEC_3, 4) == (date(2026, 11, 5), DEC_3)
 
 
-@covers(CAP, STATS, "Filtro giocatori")
-async def test_statistics_player_filter(world: World) -> None:
+@covers(CAP, STATS, "Filtro persone")
+async def test_statistics_people_filter(world: World) -> None:
     await two_weeks(world)
     luca = await player_id(world, LUCA)
-    result = await statistics(world, date(2026, 11, 23), date(2026, 12, 6), {luca})
-    assert [r.player.first_name for r in result.rows] == ["Luca"]
-    assert result.field_weeks == [(date(2026, 11, 23), 0), (date(2026, 11, 30), 1)]
-    assert result.gym_weeks == [(date(2026, 11, 23), 0), (date(2026, 11, 30), 1)]
+    frame = data.select(await events(world, NOV_26, DEC_3), {luca}, data.KINDS)
+    assert set(frame["Giocatore"]) == {"Luca Bianchi"}
+    assert data.share(frame) == 40.0
 
 
-@covers(CAP, STATS, "Ordinamento per nome")
-async def test_statistics_sort_by_name(world: World) -> None:
+@covers(CAP, STATS, "Filtro tipo evento")
+async def test_statistics_kind_filter(world: World) -> None:
     await two_weeks(world)
-    rows = (await statistics(world, date(2026, 11, 1), DEC_3)).rows
-    assert data.leaderboard_frame(rows, "nome", field=True)["Giocatore"].tolist() == [
-        "Luca Bianchi", "Mario Rossi"
+    frame = await events(world, NOV_26, DEC_3)
+    field_only = data.select(frame, set(frame["player_id"]), [data.FIELD])
+    assert data.share(field_only) == 75.0
+
+
+@covers(CAP, "Presenze della stagione", "Griglia della settimana")
+async def test_year_grid(world: World) -> None:
+    await two_weeks(world)
+    await finished_gym_week(world)
+    frame = await events(world, NOV_26, date(2026, 12, 8))
+    columns = data.year_columns(frame)
+    assert [(c.label, c.week_start) for c in columns] == [
+        ("26/11", False), ("Pal", False), ("Pal", False), ("03/12", True), ("Pal", False),
+        ("Pal", False),
     ]  # fmt: skip
-
-
-@covers(CAP, "Storico del giocatore", "Storico")
-async def test_player_history(world: World) -> None:
-    await two_weeks(world)
-    luca = await world.player(LUCA)
-    assert luca is not None
-    async with world.db() as db:
-        history = await stats.player_history(db, luca, date(2026, 11, 1), DEC_3, DEC_3)
-    assert data.history_frame(history).to_dict("records") == [
-        {"Data": "26/11/2026", "Orario": "20:00–22:00", "Luogo": "Parco Nord",
-         "Presenza": "❌ Assente"},
-        {"Data": "03/12/2026", "Orario": "20:00–22:00", "Luogo": "Parco Nord",
-         "Presenza": "✅ Presente"},
+    week = frame[frame["Settimana"] == date(2026, 11, 30)]
+    matrix = data.year_matrix(week, frame)
+    keys = [c.key for c in data.year_columns(week)]
+    assert matrix[["Giocatore", *keys]].values.tolist() == [
+        ["Luca Bianchi", True, True, True], ["Mario Rossi", True, False, False]
     ]  # fmt: skip
-    assert history.gym_dates == [DEC_3]
+    assert matrix[data.SHARE_NAMES].values.tolist() == [[50.0, 50.0, 50.0], [33.3, 100.0, 0.0]]
+    html = views.year_table(matrix, data.year_columns(week))
+    assert html.count("checked") == 4 and "Luca Bianchi" in html
 
 
-@covers(CAP, "Andamento nel tempo", "Grafico settimanale")
-async def test_weekly_chart_series(world: World) -> None:
+@covers(CAP, "Scheda del giocatore", "Scheda")
+async def test_player_card(world: World) -> None:
     await two_weeks(world)
-    result = await statistics(world, date(2026, 11, 23), date(2026, 12, 6))
-    assert result.field_weeks == [(date(2026, 11, 23), 1), (date(2026, 11, 30), 2)]
-    frame = data.weekly_frame(result.field_weeks, "Presenze")
-    assert frame["Presenze"].tolist() == [1, 2]
+    luca = await player_id(world, LUCA)
+    one = data.select(await events(world, NOV_26, DEC_3), {luca}, data.KINDS)
+    assert data.kind_table(one).values.tolist() == [
+        ["Allenamento", 1, 1, 2, 50.0], ["Palestra", 1, 2, 3, 33.3]
+    ]  # fmt: skip
+    assert data.player_events(one).values.tolist()[:2] == [
+        ["30/11/2026", "Palestra", "Settimana 30/11 – 06/12", True],
+        ["03/12/2026", "Allenamento", "03/12", True],
+    ]
 
 
-FIELD = "Presenze campo mensili"
-GYM = "Presenze palestra mensili"
-SUMMARY = "Riepilogo del mese"
-
-
-async def gym_week(world: World) -> None:
-    """Luca at the gym Thu 3/12 (from two_weeks), Fri 4/12 and Sat 5/12."""
-    for day in ("2026-12-04 10:00", "2026-12-05 10:00"):
-        world.at(day)
-        await world.photo(LUCA)
-
-
-@covers(CAP, FIELD, "Presenti a un allenamento")
-@covers(CAP, SUMMARY, "Riepilogo campo")
-async def test_field_register_and_summary(world: World) -> None:
-    await two_weeks(world)
-    november = await sheet(world, date(2026, 11, 1))
-    frame = data.field_frame(november)
-    assert list(frame.columns) == ["gio 26/11 20:00", "Totale", "%"]
-    assert row(frame, "Mario Rossi") == ["✅", "1/1", "100%"]
-    assert row(frame, "Luca Bianchi") == ["", "0/1", "0%"]
-    assert row(frame, data.TEAM) == ["1", "1/2", "50%"]
-    assert data.field_summary(november) == (
-        "1 allenamenti · media 1.0 presenti per allenamento · presenza di gruppo 50%"
+def test_site_lists_players_by_surname() -> None:
+    joined = date(2026, 11, 1)
+    players = [  # roster order: by surname
+        Player(id=1, first_name="Zeno", last_name="Alfa", joined_on=joined),
+        Player(id=2, first_name="Anna", last_name="Zeta", joined_on=joined),
+    ]
+    frame = data.event_rows(
+        players, [TrainingSession(id=1, date=NOV_26)], {(1, 1): True, (2, 1): True}, {}, [], DEC_3
     )
-
-
-@covers(CAP, GYM, "Palestra della settimana")
-@covers(CAP, SUMMARY, "Riepilogo palestra")
-async def test_gym_register_and_summary(world: World) -> None:
-    await two_weeks(world)
-    await gym_week(world)
-    frame = data.gym_frame(await sheet(world, date(2026, 12, 1)))
-    assert list(frame.columns[:2]) == ["30/11 Pale 1", "30/11 Pale 2"]
-    luca = row(frame, "Luca Bianchi")
-    assert luca[:2] == ["gio 3", "ven 4 +1"] and luca[-2] == "3"
-    assert row(frame, "Mario Rossi")[:2] == ["", ""]
-    team = row(frame, data.TEAM)
-    assert team[:2] == ["1", "1"] and team[-2] == "3"
-
-
-@covers(CAP, FIELD, "Navigazione tra i mesi")
-def test_month_navigation() -> None:
-    november = data.month_nav(date(2026, 11, 1), DEC_3)
-    assert (november.prev, november.next) == (date(2026, 10, 1), date(2026, 12, 1))
-    assert data.month_nav(date(2026, 12, 1), DEC_3).next is None
-
-
-@covers(CAP, FIELD, "Mese non valido")
-def test_invalid_month_falls_back_to_current() -> None:
-    for text in ("2027-05", "boh", "2026-13", None):
-        assert data.parse_month(text, DEC_3) == date(2026, 12, 1)
-    assert data.parse_month("2026-10", DEC_3) == date(2026, 10, 1)
+    assert data.summary_table(frame)["Giocatore"].tolist() == ["Zeno Alfa", "Anna Zeta"]
+    assert data.year_matrix(frame, frame)["Giocatore"].tolist() == ["Zeno Alfa", "Anna Zeta"]

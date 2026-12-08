@@ -13,10 +13,11 @@ import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.core.timeutil import iso_weeks, week_monday
-from ultimate_bot.db.models import Player, Season
+from ultimate_bot.db.models import Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.gym import service as gym
 from ultimate_bot.features.roster import service as roster
+from ultimate_bot.features.schedule import service as schedule
 from ultimate_bot.features.stats import service as stats
 
 FIELD, GYM = "Allenamento", "Palestra"
@@ -30,7 +31,6 @@ GYM_SLOTS = 2  # the weekly gym target: one "Pal" column per check-in due
 LAST_WEEKS, DATE_RANGE, SEASON = "Ultime N settimane", "Range date", "Tutta la stagione"
 PERIODS = [LAST_WEEKS, DATE_RANGE, SEASON]
 DEFAULT_WEEKS = 4
-MAX_PERIOD_DAYS = 366
 
 COLUMNS = [
     "player_id", "rango", "Giocatore", "Data", "Settimana", "Tipo", "Evento", "ordine", "Presente"
@@ -44,17 +44,10 @@ def last_weeks(today: date, weeks: int) -> tuple[date, date]:
     return today - timedelta(weeks=weeks), today
 
 
-def season_period(season: Season | None, today: date) -> tuple[date, date]:
-    """The season up to today; without a season, the last year."""
-    if season is None:
-        return today - timedelta(days=MAX_PERIOD_DAYS - 1), today
-    return season.start_date, min(season.end_date, today)
-
-
 def period_error(start: date, end: date) -> str | None:
     if start > end:
         return "Periodo non valido: la data di inizio è dopo la data di fine."
-    if (end - start).days >= MAX_PERIOD_DAYS:
+    if (end - start).days >= schedule.MAX_PERIOD_DAYS:
         return "Periodo troppo lungo: al massimo un anno."
     return None
 

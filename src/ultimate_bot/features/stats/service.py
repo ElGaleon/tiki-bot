@@ -130,3 +130,24 @@ def format_report(stats: list[PlayerStats], start: date, end: date, title: str) 
             f"{i}. {escape(s.player.full_name)} – {s.gym_count} (obiettivo {pct(s.gym_pct)})"
         )
     return "\n".join(lines)
+
+
+async def player_stats(
+    session: AsyncSession, player: Player, start: date, end: date, today: date
+) -> PlayerStats | None:
+    """One player's row of `compute`; None for staff or players not counted in the period."""
+    return next(
+        (s for s in await compute(session, start, end, today) if s.player.id == player.id), None
+    )
+
+
+def format_player_report(s: PlayerStats, start: date, end: date) -> str:
+    return "\n".join(
+        [
+            f"📊 <b>Statistiche di {escape(s.player.full_name)}</b>",
+            f"<i>{fmt_date(start)} – {fmt_date(end)}</i>",
+            "",
+            f"🥏 Campo: {s.field_present}/{s.field_held} allenamenti ({pct(s.field_pct)})",
+            f"🏋️ Palestra: {s.gym_count} check-in (obiettivo {pct(s.gym_pct)})",
+        ]
+    )

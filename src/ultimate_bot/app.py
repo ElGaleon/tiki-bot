@@ -57,6 +57,7 @@ PUBLIC_COMMANDS = [
     BotCommand("meteo", "Meteo dell'allenamento: oggi, domani o GG/MM/AAAA"),
     BotCommand("classifica", "Presenze del mese"),
     BotCommand("stats", "Presenze in un periodo: GG/MM/AA GG/MM/AA"),
+    BotCommand("mie_stats", "Le tue presenze della stagione"),
     BotCommand("paste", "Chi deve portare le paste"),
     BotCommand("scheda", "Scheda palestra"),
     BotCommand("registrami", "Registra nome, cognome e data di nascita"),

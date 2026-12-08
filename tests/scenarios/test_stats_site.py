@@ -246,8 +246,8 @@ def test_statistics_invalid_period() -> None:
 async def test_statistics_whole_season(world: World) -> None:
     async with world.db.begin() as db:
         season = await schedule.set_season(db, date(2026, 9, 1), date(2027, 6, 30), DEC_3)
-    assert data.season_period(season, DEC_3) == (date(2026, 9, 1), DEC_3)
-    assert data.season_period(None, DEC_3) == (date(2025, 12, 3), DEC_3)
+    assert schedule.season_period(season, DEC_3) == (date(2026, 9, 1), DEC_3)
+    assert schedule.season_period(None, DEC_3) == (date(2025, 12, 3), DEC_3)
     assert data.last_weeks(DEC_3, 4) == (date(2026, 11, 5), DEC_3)
 
 

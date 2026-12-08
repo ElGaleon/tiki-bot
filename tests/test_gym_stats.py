@@ -92,3 +92,29 @@ async def test_late_joiner_with_attendance_included(db: AsyncSession) -> None:
     await attendance.toggle_admin(db, s.id, p.id, 99)
     rows = await stats.compute(db, date(2026, 11, 1), date(2026, 11, 30), date(2026, 12, 20))
     assert [(r.player.id, r.field_present, r.field_held) for r in rows] == [(p.id, 1, 1)]
+
+
+async def test_player_stats_one_player_and_report(db: AsyncSession) -> None:
+    p = await make_player(db, 1, joined_on=date(2026, 10, 1))
+    q = await make_player(db, 2, "Luca", joined_on=date(2026, 10, 1))
+    coach = await make_player(db, 3, "Ada", joined_on=date(2026, 10, 1))
+    coach.staff = True
+    place = schedule.Place("Parco")
+    sessions = [
+        await schedule.add_extra(db, MON + timedelta(days=i), time(20), place) for i in range(4)
+    ]
+    for s in sessions[:3]:
+        await attendance.toggle_admin(db, s.id, p.id, 99)
+    await attendance.toggle_admin(db, sessions[0].id, q.id, 99)
+    for d in (MON, MON + timedelta(days=1), MON + timedelta(days=7)):
+        await gym.checkin(db, p.id, d)
+
+    start, end, today = date(2026, 11, 1), date(2026, 11, 15), date(2026, 11, 16)
+    mine = await stats.player_stats(db, p, start, end, today)
+    assert mine is not None and mine.player.id == p.id
+    assert (mine.field_present, mine.field_held, mine.gym_count) == (3, 4, 3)
+    assert await stats.player_stats(db, coach, start, end, today) is None
+    # Weeks of 02/11 (2 check-ins) and 09/11 (1): 3 of 4.
+    report = stats.format_player_report(mine, start, end)
+    assert "01/11/2026 – 15/11/2026" in report
+    assert "3/4 allenamenti (75%)" in report and "3 check-in (obiettivo 75%)" in report

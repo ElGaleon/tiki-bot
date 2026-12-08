@@ -1,4 +1,4 @@
-"""/classifica, /stats and the monthly summary job."""
+"""/classifica, /stats, /mie_stats and the monthly summary job."""
 
 from datetime import date
 from html import escape
@@ -52,6 +52,27 @@ async def stats_range(update: Update, context: Ctx) -> None:
     async with app_ctx(context).db() as db:
         report = await _report(db, dates[0], dates[1], "Statistiche presenze")
     await update.effective_message.reply_text(report[1] if report else OUT_OF_SEASON)
+
+
+async def my_stats(update: Update, context: Ctx) -> None:
+    message, user = update.effective_message, update.effective_user
+    assert message is not None and user is not None
+    async with app_ctx(context).db() as db:
+        player = await roster.by_telegram_id(db, user.id)
+        if player is None or not player.registered:
+            await message.reply_text("Prima registrati con /registrami, poi riprova /mie_stats.")
+            return
+        if player.staff:
+            await message.reply_text("Lo staff non è nelle statistiche delle presenze.")
+            return
+        start, end = schedule.season_period(await schedule.get_season(db), today())
+        # Before the season starts, season_period gives start > end.
+        stats = (
+            await service.player_stats(db, player, start, end, today()) if start <= end else None
+        )
+    await message.reply_text(
+        service.format_player_report(stats, start, end) if stats else OUT_OF_SEASON
+    )
 
 
 def monthly_summary_text(stats: list[service.PlayerStats], month_name: str, report: str) -> str:
@@ -115,6 +136,7 @@ async def site(update: Update, context: Ctx) -> None:
 
 def register(app: App) -> None:
     app.add_handler(CommandHandler("classifica", leaderboard))
+    app.add_handler(CommandHandler("mie_stats", my_stats))
     app.add_handler(CommandHandler("sito", site))
     app.add_handler(CommandHandler("stats", stats_range))
     assert app.job_queue is not None

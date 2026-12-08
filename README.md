@@ -50,7 +50,7 @@ All'avvio il container applica le migrazioni (`alembic upgrade head`) e avvia il
 
 ### Sito statistiche (opzionale)
 
-Il servizio `web` è una dashboard Streamlit con quattro pagine: Presenze campo, Presenze palestra, Statistiche e Giocatore. Ascolta solo su `127.0.0.1:8090` e serve tutto sotto `/s/<STATS_TOKEN>/`: ogni altro percorso risponde 404. HTTPS e dominio li aggiunge il reverse proxy del VPS.
+Il servizio `web` è una dashboard Streamlit con tre pagine nella barra laterale: Statistiche (di default), Anno e Giocatore, filtrabili per persone e tipo evento. Ascolta solo su `127.0.0.1:8090` e serve tutto sotto `/s/<STATS_TOKEN>/`: ogni altro percorso risponde 404. HTTPS e dominio li aggiunge il reverse proxy del VPS.
 
 1. In `.env` imposta `STATS_BASE_URL` (es. `https://statistiche.example.com`) e `STATS_TOKEN`, generato così:
 

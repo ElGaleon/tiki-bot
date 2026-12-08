@@ -22,21 +22,27 @@
 - `/sito` risponde solo in privato e solo ai registrati.
 
 ### Pagine
-- `st.navigation` con menu in alto: "Presenze campo" (default), "Presenze palestra", "Statistiche", "Giocatore".
-- Presenze campo e palestra condividono il mese scelto (`st.session_state`), con bottoni mese precedente/successivo; il successivo è disattivato nel mese corrente. `?mese=AAAA-MM` imposta il mese all'apertura; mese non valido o futuro → mese corrente.
-- Statistiche: scorciatoie periodo (mese corrente, mese scorso, stagione, personalizzato con `st.date_input`), `st.multiselect` giocatori (vuoto = tutti), ordinamento per presenze, percentuale o nome. Grafici calcolati solo sui giocatori filtrati.
-- Giocatore: scelta del giocatore e del periodo, storico allenamenti e giorni di palestra.
+- Stessa struttura del vecchio sito su Google Sheets (`ElGaleon/attendance-stats`): un solo script, barra laterale con `st.radio` "Pagina" (Statistiche di default, Anno, Giocatore), `st.multiselect` "Persone" e "Tipo evento".
+- Statistiche: periodo "Ultime N settimane" (`st.number_input`, default 4), "Range date" (`st.date_input`) o "Tutta la stagione"; sempre tagliato sulla stagione con `counting_period`. Anno e Giocatore usano tutta la stagione (senza stagione: l'ultimo anno).
+- Anno: `st.multiselect` "Settimane" (default ultime 4) filtra le colonne; le percentuali a destra restano di tutta la stagione.
+
+### Eventi
+- Tutte le pagine lavorano su un `DataFrame` lungo costruito da `dashboard/data.py::load_events`: una riga per giocatore ed evento contato (`player_id`, `Giocatore`, `Data`, `Settimana`, `Tipo`, `Evento`, `ordine`, `Presente`). Percentuali = presenze / eventi, come nel vecchio sito.
+- Allenamenti: `stats.held_sessions` (stesso criterio "tenuto" di `/stats`) e `stats.field_answers`; senza risposta = assente.
+- Palestra: due eventi "Pal" per settimana ISO con il giovedì nel periodo (obiettivo 2); il k-esimo è presente con almeno k check-in. Un "Pal" mancato conta solo a settimana finita, come il vecchio sito escludeva le assenze palestra della settimana in corso.
+- Registrazione: prima di `joined_on` un evento conta solo con una risposta (campo) o una presenza (palestra), così le presenze inserite a mano prima della registrazione valgono senza assenze fittizie.
+- Differenza da `/stats`: `/stats` dà a tutti gli stessi allenamenti dovuti e conta la palestra solo sulle settimane finite; il sito segue il vecchio foglio. Le presenze assolute coincidono.
 
 ### Tabelle e grafici
-- Le tabelle sono `DataFrame` costruiti da funzioni pure in `dashboard/data.py` (testabili senza Streamlit) e mostrati con `st.dataframe`, colonna dei nomi fissa.
-- Registro campo: una colonna per allenamento tenuto (✅ / vuoto), poi "Totale" e "%", ultima riga "Squadra" con i presenti per allenamento, il totale e la presenza di gruppo.
-- Registro palestra: per ogni settimana ISO del mese (giovedì nel mese) due colonne "Pale 1" e "Pale 2" con il giorno del primo e secondo check-in ("+n" per gli extra), poi "Check-in" e "Obiettivo"; riga "Squadra" con quanti hanno almeno 1 / 2 check-in per settimana, il totale e l'obiettivo di gruppo.
-- Riepilogo per giocatore dai valori di `compute` sul mese, così coincide con `/stats`. Presenza di gruppo = somma presenze / somma allenamenti dovuti; obiettivo di gruppo = media delle % dei giocatori che ne hanno una.
-- Grafici: `st.bar_chart` per settimana, una serie per grafico (campo e palestra separati, mai doppio asse), colore `#2a78d6` (slot 1 della palette di riferimento).
+- Funzioni pure in `dashboard/data.py` (testabili senza Streamlit): `summary_table`, `kind_table`, `year_matrix`, `year_columns`, `pie_frame`, `player_events`.
+- Percentuali colorate: verde da 78%, giallo da 63%, rosso sotto (`Styler` di pandas).
+- Griglia Anno in HTML (`st.markdown`): nomi fissi a sinistra, percentuali fisse a destra, bordo a inizio settimana; i nomi passano da `html.escape`.
+- Torte Altair giocatore contro squadra, presenze `#2a78d6`, assenze grigio.
 - Periodo massimo 366 giorni.
 
 ## Risks / Trade-offs
 
 - [RAM: Streamlit usa 150–250 MB] → Accettato dall'utente in cambio di filtri e grafici interattivi.
+- [Tutta la stagione in memoria] → Poche decine di giocatori × ~150 eventi: qualche migliaio di righe, si ricarica a ogni interazione senza cache.
 - [WebSocket dietro proxy] → Caddy li inoltra da solo; per Nginx servono gli header `Upgrade`/`Connection` (README).
 - [Link inoltrato fuori squadra] → Rotazione del token; i dati esposti sono nomi e presenze, niente date di nascita.

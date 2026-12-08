@@ -29,82 +29,64 @@ Il sito SHALL essere servito solo sotto il percorso `/s/<token>/` con il token c
 - **THEN** il sito risponde 404 e non mostra nomi né presenze
 
 ### Requirement: Pagine del sito
-Il sito SHALL avere un menu con le pagine "Presenze campo", "Presenze palestra", "Statistiche" e "Giocatore". Il link mandato da `/sito` SHALL aprire "Presenze campo" sul mese corrente.
+Il sito SHALL avere una barra laterale con la scelta della pagina tra "Statistiche", "Anno" e "Giocatore", e i filtri "Persone" (di default tutti i giocatori, staff esclusi) e "Tipo evento" ("Allenamento", "Palestra", di default entrambi). Il link mandato da `/sito` SHALL aprire "Statistiche". Ogni pagina SHALL mostrare in alto la percentuale di presenze totale, al campo e in palestra dei dati filtrati.
 
 #### Scenario: Menu
 - **WHEN** un giocatore apre il link
-- **THEN** vede "Presenze campo" del mese corrente e il menu con le altre pagine
+- **THEN** vede "Statistiche" delle ultime 4 settimane e può scegliere "Anno" o "Giocatore"
 
-### Requirement: Statistiche con filtri
-La pagina "Statistiche" SHALL mostrare la classifica campo e palestra con gli stessi conteggi di `/stats` e i grafici dell'andamento. Il sito SHALL permettere di filtrare per periodo (date, mese corrente, mese scorso, stagione), per giocatori e di ordinare per presenze, percentuale o nome. Senza filtri SHALL mostrare il mese corrente, tutti i giocatori, ordinati per presenze.
+### Requirement: Eventi contati
+Il sito SHALL contare come eventi gli allenamenti tenuti, con gli stessi criteri di `/stats`, e due eventi palestra per ogni settimana ISO con il giovedì nel periodo, uno per check-in dell'obiettivo settimanale. Il k-esimo evento palestra della settimana SHALL essere presente se il giocatore ha almeno k check-in quella settimana; i check-in oltre il secondo non contano. Un evento palestra mancato SHALL contare solo a settimana finita. Un allenamento senza risposta SHALL contare come assenza. Gli eventi prima della registrazione del giocatore SHALL contare solo se ha una presenza o una risposta registrata.
 
-#### Scenario: Mese corrente
+#### Scenario: Check-in oltre l'obiettivo
+- **WHEN** Luca ha fatto 3 check-in in una settimana finita e Mario nessuno
+- **THEN** Luca ha 2 presenze palestra su 2 e Mario 0 su 2
+
+#### Scenario: Settimana in corso
+- **WHEN** nella settimana in corso Luca ha fatto 1 check-in e Mario nessuno
+- **THEN** Luca ha 1 presenza palestra su 1 e a Mario non viene contata nessuna assenza
+
+#### Scenario: Presenze prima della registrazione
+- **WHEN** un admin ha segnato un giocatore presente a un allenamento precedente alla sua registrazione
+- **THEN** quell'allenamento conta per lui, mentre quelli precedenti senza risposta no
+
+### Requirement: Statistiche di squadra
+La pagina "Statistiche" SHALL mostrare tre tabelle, "Totale", "Presenze Campo" e "Presenze Palestra", con per ogni giocatore presenze, assenze, eventi e percentuale, ordinate per percentuale decrescente e, a parità, per cognome. Griglia e scelta del giocatore SHALL elencare i giocatori per cognome. Le percentuali SHALL essere verdi da 78%, gialle da 63% e rosse sotto. Il periodo SHALL essere scelto tra "Ultime N settimane" (di default 4), "Range date" e "Tutta la stagione", sempre limitato alla stagione.
+
+#### Scenario: Ultime settimane
 - **WHEN** un giocatore apre "Statistiche" senza filtri
-- **THEN** il sito mostra la classifica dal primo giorno del mese a oggi
+- **THEN** il sito mostra le tabelle delle ultime 4 settimane fino a oggi
 
 #### Scenario: Periodo scelto
-- **WHEN** un giocatore sceglie un periodo
-- **THEN** il sito mostra la classifica di quel periodo
+- **WHEN** un giocatore sceglie un range di date
+- **THEN** le tabelle contano solo gli eventi di quel range
 
 #### Scenario: Periodo non valido
 - **WHEN** la data di inizio è dopo la data di fine
 - **THEN** il sito segnala il periodo non valido
 
 #### Scenario: Stagione
-- **WHEN** è impostata una stagione e un giocatore sceglie la scorciatoia "Stagione"
-- **THEN** il sito mostra la classifica dall'inizio della stagione a oggi
+- **WHEN** è impostata una stagione e un giocatore sceglie "Tutta la stagione"
+- **THEN** il sito conta dall'inizio della stagione a oggi
 
-#### Scenario: Filtro giocatori
-- **WHEN** un giocatore sceglie solo Luca
-- **THEN** classifica e grafici contano solo Luca
+#### Scenario: Filtro persone
+- **WHEN** un giocatore lascia solo Luca in "Persone"
+- **THEN** percentuali e tabelle contano solo Luca
 
-#### Scenario: Ordinamento per nome
-- **WHEN** un giocatore ordina per nome
-- **THEN** le classifiche elencano i giocatori in ordine alfabetico per cognome (poi nome)
+#### Scenario: Filtro tipo evento
+- **WHEN** un giocatore lascia solo "Allenamento" in "Tipo evento"
+- **THEN** la percentuale totale conta solo gli allenamenti
 
-### Requirement: Storico del giocatore
-La pagina "Giocatore" SHALL mostrare, per il giocatore e il periodo scelti, ogni allenamento tenuto dal suo ingresso con presente o assente, e i giorni di palestra.
+### Requirement: Presenze della stagione
+La pagina "Anno" SHALL mostrare una griglia con una riga per giocatore e una colonna per ogni evento delle settimane scelte, con una casella spuntata se presente, vuota se assente e nessuna casella se l'evento non conta per lui. Le colonne di una nuova settimana SHALL essere separate da un bordo. A destra SHALL mostrare le percentuali totale, campo e palestra di tutta la stagione. Di default SHALL mostrare le ultime 4 settimane.
 
-#### Scenario: Storico
-- **WHEN** un giocatore apre lo storico di Mario
-- **THEN** il sito elenca gli allenamenti del periodo con la presenza di Mario e i suoi giorni di palestra
+#### Scenario: Griglia della settimana
+- **WHEN** un giocatore sceglie la settimana del 30/11
+- **THEN** la griglia ha la colonna dell'allenamento del 3/12 con Mario e Luca spuntati, poi due colonne "Pal", e le percentuali della stagione
 
-### Requirement: Andamento nel tempo
-Il sito SHALL mostrare, nelle statistiche e nella pagina del giocatore, un grafico per settimana delle presenze al campo e uno dei check-in palestra.
+### Requirement: Scheda del giocatore
+La pagina "Giocatore" SHALL mostrare, per il giocatore scelto e tutta la stagione, presenze, assenze, eventi e percentuale per tipo di evento, tre grafici a torta (totale, campo, palestra) che confrontano il giocatore con la squadra, e l'elenco dei suoi eventi con presente o assente.
 
-#### Scenario: Grafico settimanale
-- **WHEN** nel periodo ci sono presenze in due settimane diverse
-- **THEN** il grafico del campo ha una colonna per settimana con il numero di presenze
-
-### Requirement: Presenze campo mensili
-La pagina "Presenze campo" SHALL mostrare per un mese una colonna per ogni allenamento tenuto e una riga per giocatore, con chi era presente. Il sito SHALL permettere di passare al mese precedente e al successivo, ma non oltre il mese corrente. Un mese non valido o futuro SHALL mostrare il mese corrente.
-
-#### Scenario: Presenti a un allenamento
-- **WHEN** un giocatore apre le presenze campo di novembre
-- **THEN** la colonna dell'allenamento del 26/11 segna presenti solo i giocatori presenti quel giorno
-
-#### Scenario: Navigazione tra i mesi
-- **WHEN** un giocatore apre le presenze campo di novembre
-- **THEN** il sito offre il link a ottobre e a dicembre, e nel mese corrente non offre il mese successivo
-
-#### Scenario: Mese non valido
-- **WHEN** il mese richiesto non è valido o è futuro
-- **THEN** il sito mostra il mese corrente
-
-### Requirement: Presenze palestra mensili
-La pagina "Presenze palestra" SHALL mostrare per ogni settimana ISO del mese due colonne, "Pale 1" e "Pale 2", con il giorno del primo e del secondo check-in del giocatore. I check-in oltre il secondo SHALL essere indicati come extra in "Pale 2". La navigazione tra i mesi SHALL funzionare come per le presenze campo.
-
-#### Scenario: Palestra della settimana
-- **WHEN** Luca ha fatto palestra giovedì, venerdì e sabato della stessa settimana
-- **THEN** in quella settimana "Pale 1" mostra giovedì, "Pale 2" mostra venerdì con un check-in extra
-
-### Requirement: Riepilogo del mese
-In fondo a ciascuna tabella di presenze il sito SHALL mostrare il riepilogo del mese: per ogni giocatore il totale e la percentuale con gli stessi criteri delle statistiche, e una riga di squadra con i totali per colonna e la statistica di gruppo del mese.
-
-#### Scenario: Riepilogo campo
-- **WHEN** a novembre c'è stato un allenamento con Mario presente e Luca assente
-- **THEN** Mario ha 1/1 e 100%, Luca 0/1 e 0%, la squadra 1 presente all'allenamento e presenza di gruppo 50%
-
-#### Scenario: Riepilogo palestra
-- **WHEN** a dicembre Luca ha fatto 3 check-in nella stessa settimana e Mario nessuno
-- **THEN** Luca ha 3 check-in, la riga di squadra conta 1 giocatore a "Pale 1" e 1 a "Pale 2", e 3 check-in totali
+#### Scenario: Scheda
+- **WHEN** un giocatore apre la scheda di Luca
+- **THEN** il sito mostra i suoi conteggi per tipo e i suoi eventi, dal più recente

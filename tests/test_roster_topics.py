@@ -41,7 +41,7 @@ async def test_unregistered_then_register_keeps_history(db: AsyncSession) -> Non
     await db.flush()
 
     again = await roster.register(db, 10, "Mario", "Rossi", date(1998, 3, 15), TODAY)
-    assert again.id == p.id and again.registered and again.full_name == "Mario Rossi"
+    assert again.id == p.id and again.registered and again.full_name == "Rossi Mario"
     assert await db.get(FieldAttendance, (s.id, p.id)) is not None
 
 

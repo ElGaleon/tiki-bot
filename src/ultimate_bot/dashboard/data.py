@@ -1,74 +1,54 @@
-"""Dashboard logic without Streamlit: periods, months, DataFrames and the statistics loader."""
+"""Dashboard logic without Streamlit: periods and the attendance events behind every page.
+
+Every page works on one long table of events, one row per player and counted event:
+held trainings ("Allenamento") and two gym slots per ISO week ("Palestra", target 2).
+"""
 
 from collections import Counter
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ultimate_bot.core.timeutil import (
-    MONTHS_IT,
-    WEEKDAYS_IT,
-    fmt_date,
-    fmt_time,
-    fmt_time_range,
-    month_bounds,
-    previous_month,
-)
-from ultimate_bot.db.models import Season
+from ultimate_bot.core.timeutil import iso_weeks, week_monday
+from ultimate_bot.db.models import Player, Season
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.gym import service as gym
+from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.stats import service as stats
-from ultimate_bot.features.stats.service import (
-    AttendanceSheet,
-    PlayerHistory,
-    PlayerStats,
-    group_field,
-    group_gym,
-    pct,
-)
 
-TEAM = "Squadra"
-YES = "✅"
+FIELD, GYM = "Allenamento", "Palestra"
+KINDS = [FIELD, GYM]
+# (label, event kind or None for all): the three shares every page shows.
+SHARES: list[tuple[str, str | None]] = [("Totale", None), ("Campo", FIELD), ("Palestra", GYM)]
+SHARE_NAMES = [name for name, _ in SHARES]
+OUTCOMES = ["Presenza", "Assenza"]
+GYM_SLOTS = 2  # the weekly gym target: one "Pal" column per check-in due
+
+LAST_WEEKS, DATE_RANGE, SEASON = "Ultime N settimane", "Range date", "Tutta la stagione"
+PERIODS = [LAST_WEEKS, DATE_RANGE, SEASON]
+DEFAULT_WEEKS = 4
 MAX_PERIOD_DAYS = 366
-SORTS = {"presenze": "Presenze", "percentuale": "Percentuale", "nome": "Cognome"}
-CUSTOM = "Personalizzato"
+
+COLUMNS = [
+    "player_id", "rango", "Giocatore", "Data", "Settimana", "Tipo", "Evento", "ordine", "Presente"
+]  # fmt: skip
 
 
-# --- months and periods -------------------------------------------------------------------
+# --- periods ------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Month:
-    first: date
-    prev: date
-    next: date | None  # None in the current month
-
-    @property
-    def end(self) -> date:
-        return month_bounds(self.first)[1]
+def last_weeks(today: date, weeks: int) -> tuple[date, date]:
+    return today - timedelta(weeks=weeks), today
 
 
-def month_label(first: date) -> str:
-    return f"{MONTHS_IT[first.month - 1]} {first.year}"
-
-
-def parse_month(text: str | None, today: date) -> date:
-    """First day of the month in `AAAA-MM`; malformed or future -> current month."""
-    current = today.replace(day=1)
-    try:
-        year, month = (text or "").split("-")
-        first = date(int(year), int(month), 1)
-    except ValueError:
-        return current
-    return min(first, current)
-
-
-def month_nav(first: date, today: date) -> Month:
-    following = month_bounds(first)[1] + timedelta(days=1)
-    prev = (first - timedelta(days=1)).replace(day=1)
-    return Month(first, prev, following if following <= today else None)
+def season_period(season: Season | None, today: date) -> tuple[date, date]:
+    """The season up to today; without a season, the last year."""
+    if season is None:
+        return today - timedelta(days=MAX_PERIOD_DAYS - 1), today
+    return season.start_date, min(season.end_date, today)
 
 
 def period_error(start: date, end: date) -> str | None:
@@ -79,177 +59,181 @@ def period_error(start: date, end: date) -> str | None:
     return None
 
 
-def shortcuts(today: date, season: Season | None) -> dict[str, tuple[date, date]]:
-    out = {
-        "Mese corrente": (month_bounds(today)[0], today),
-        "Mese scorso": previous_month(today),
-    }
-    if season is not None and season.start_date <= today:
-        out["Stagione"] = (season.start_date, min(season.end_date, today))
-    return out
-
-
-# --- statistics -------------------------------------------------------------------------
-
-
-def sort_rows(rows: list[PlayerStats], by: str, field: bool) -> list[PlayerStats]:
-    def name(s: PlayerStats) -> tuple[str, str]:
-        return s.player.sort_key
-
-    if by == "nome":
-        return sorted(rows, key=name)
-    if by == "percentuale":
-        return sorted(rows, key=lambda s: (-((s.field_pct if field else s.gym_pct) or -1), name(s)))
-    return sorted(rows, key=lambda s: (-(s.field_present if field else s.gym_count), name(s)))
-
-
-def leaderboard_frame(rows: list[PlayerStats], by: str, field: bool) -> pd.DataFrame:
-    ordered = sort_rows(rows, by, field)
-    if field:
-        data = {
-            "Giocatore": [s.player.full_name for s in ordered],
-            "Presenze": [f"{s.field_present}/{s.field_held}" for s in ordered],
-            "%": [pct(s.field_pct) for s in ordered],
-        }
-    else:
-        data = {
-            "Giocatore": [s.player.full_name for s in ordered],
-            "Check-in": [str(s.gym_count) for s in ordered],
-            "Obiettivo": [pct(s.gym_pct) for s in ordered],
-        }
-    return pd.DataFrame(data, index=pd.RangeIndex(1, len(ordered) + 1, name="#"))
+# --- events -------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class StatisticsData:
-    rows: list[PlayerStats]
-    field_weeks: list[tuple[date, int]]
-    gym_weeks: list[tuple[date, int]]
+class _Event:
+    day: date  # training day, or the week's Monday for a gym slot
+    kind: str
+    label: str
+    training_id: int | None = None
+    slot: int = 0
 
 
-async def statistics_data(
-    session: AsyncSession, start: date, end: date, today: date, player_ids: set[int]
-) -> StatisticsData:
-    """Leaderboard rows and weekly series, restricted to `player_ids` (empty = everyone)."""
-    rows = await stats.compute(session, start, end, today)
-    field = await stats.field_presence_dates(session, start, end, today, player_ids or None)
-    if player_ids:
-        rows = [r for r in rows if r.player.id in player_ids]
-    keep = {r.player.id for r in rows}  # staff never in rows, so never in the gym series
-    gym_dates = {
-        pid: days
-        for pid, days in (await gym.checkin_dates(session, start, end)).items()
-        if pid in keep
-    }
-    all_gym = [d for days in gym_dates.values() for d in days]
-    return StatisticsData(
-        rows, stats.weekly_totals(field, start, end), stats.weekly_totals(all_gym, start, end)
+def event_rows(
+    players: Iterable[Player],
+    trainings: Iterable[Session],
+    answers: Mapping[tuple[int, int], bool],
+    gym_days: Mapping[int, Iterable[date]],
+    weeks: Iterable[date],
+    today: date,
+) -> pd.DataFrame:
+    """One row per player and counted event, in calendar order (trainings, then the gym slots).
+
+    A training counts from the player's registration, or earlier when an answer was recorded;
+    non-voters are absent. A gym slot is present when the week has that many check-ins; a
+    missed slot counts only once the week is over and the player had joined by then.
+    """
+    players = list(players)  # in display order (surname): `rango` keeps it
+    events = [_Event(t.date, FIELD, f"{t.date:%d/%m}", training_id=t.id) for t in trainings]
+    events += [_Event(w, GYM, "Pal", slot=s) for w in weeks for s in range(GYM_SLOTS)]
+    events.sort(key=lambda e: (week_monday(e.day), e.kind == GYM, e.day, e.slot))
+    per_week = {p.id: Counter(week_monday(d) for d in gym_days.get(p.id, [])) for p in players}
+
+    rows: list[tuple[object, ...]] = []
+    for order, e in enumerate(events):
+        for rank, p in enumerate(players):
+            if e.training_id is not None:
+                answer = answers.get((p.id, e.training_id))
+                present = bool(answer)
+                counted = answer is not None or e.day >= p.joined_on
+            else:
+                present = per_week[p.id][e.day] > e.slot
+                week_end = e.day + timedelta(days=6)
+                counted = present or p.joined_on <= week_end < today
+            if counted:
+                row = (
+                    p.id,
+                    rank,
+                    p.full_name,
+                    e.day,
+                    week_monday(e.day),
+                    e.kind,
+                    e.label,
+                    order,
+                    present,
+                )
+                rows.append(row)
+    return pd.DataFrame(rows, columns=COLUMNS)
+
+
+async def load_events(session: AsyncSession, start: date, end: date, today: date) -> pd.DataFrame:
+    """Held trainings of [start, end] and gym slots of its ISO weeks (Thursday inside)."""
+    trainings = await stats.held_sessions(session, start, end, today)
+    answers = await stats.field_answers(session, [t.id for t in trainings])
+    weeks = iso_weeks(start, end)
+    gym_days = (
+        await gym.checkin_dates(session, weeks[0], weeks[-1] + timedelta(days=6)) if weeks else {}
+    )
+    players = await roster.athletes(session)
+    return event_rows(players, trainings, answers, gym_days, weeks, today)
+
+
+def select(
+    frame: pd.DataFrame, player_ids: Collection[int], kinds: Collection[str]
+) -> pd.DataFrame:
+    return frame[frame["player_id"].isin(player_ids) & frame["Tipo"].isin(kinds)]
+
+
+def of_kind(frame: pd.DataFrame, kind: str | None) -> pd.DataFrame:
+    return frame if kind is None else frame[frame["Tipo"] == kind]
+
+
+# --- summaries ----------------------------------------------------------------------------
+
+
+def share(frame: pd.DataFrame) -> float | None:
+    """Presences over events, in percent; None without events."""
+    return round(float(frame["Presente"].mean()) * 100, 1) if len(frame) else None
+
+
+def _counts(frame: pd.DataFrame, by: list[str]) -> pd.DataFrame:
+    grouped = frame.groupby(by, sort=False)["Presente"]
+    out = pd.DataFrame({"Presenze": grouped.sum(), "Eventi": grouped.count()}).reset_index()
+    out["Assenze"] = out["Eventi"] - out["Presenze"]
+    out["%"] = (out["Presenze"] / out["Eventi"] * 100).round(1)
+    return out
+
+
+def summary_table(frame: pd.DataFrame, kind: str | None = None, suffix: str = "") -> pd.DataFrame:
+    """Per player: presences, absences, events and share of one kind (None = all), best first."""
+    out = _counts(of_kind(frame, kind), ["player_id", "rango", "Giocatore"])
+    out = out.sort_values(["%", "rango"], ascending=[False, True], ignore_index=True)
+    return out[["Giocatore", "Presenze", "Assenze", "Eventi", "%"]].rename(
+        columns={"Presenze": f"Presenze{suffix}", "Assenze": f"Assenze{suffix}", "%": "% Totale"}
     )
 
 
-def field_team_line(rows: list[PlayerStats]) -> str:
-    present, due, share = group_field(rows)
-    return f"Squadra: {present}/{due} · presenza {pct(share)}"
+def kind_table(frame: pd.DataFrame) -> pd.DataFrame:
+    """One player's presences, absences, events and share per kind."""
+    return _counts(frame, ["Tipo"])[["Tipo", "Presenze", "Assenze", "Eventi", "%"]]
 
 
-def gym_team_line(rows: list[PlayerStats]) -> str:
-    total, target = group_gym(rows)
-    return f"Squadra: {total} check-in · obiettivo {pct(target)}"
+def week_label(monday: date) -> str:
+    return f"{monday:%d/%m} – {monday + timedelta(days=6):%d/%m}"
 
 
-def weekly_frame(series: list[tuple[date, int]], label: str) -> pd.DataFrame:
-    """One row per week, labelled by its Monday (dd/mm), in calendar order."""
-    return pd.DataFrame(
-        {"Settimana": [f"{monday:%d/%m}" for monday, _ in series], label: [v for _, v in series]}
+def season_weeks(frame: pd.DataFrame) -> list[date]:
+    return sorted(set(frame["Settimana"]))
+
+
+@dataclass(frozen=True)
+class Column:
+    key: int  # the event's `ordine`
+    label: str
+    week_start: bool  # first event of a new week
+
+
+def year_columns(frame: pd.DataFrame) -> list[Column]:
+    events = (
+        frame[["ordine", "Evento", "Settimana"]].drop_duplicates("ordine").sort_values("ordine")
     )
+    out: list[Column] = []
+    previous: object = None
+    for order, label, monday in events.itertuples(index=False):
+        out.append(Column(int(order), str(label), bool(out) and monday != previous))
+        previous = monday
+    return out
 
 
-# --- monthly registers ------------------------------------------------------------------
-
-
-def day_label(d: date) -> str:
-    return f"{WEEKDAYS_IT[d.weekday()]} {d.day}"
-
-
-def training_label(t: Session) -> str:
-    return f"{day_label(t.date)}/{t.date.month} {fmt_time(t.start_time)}"
-
-
-def _names(sheet: AttendanceSheet) -> list[str]:
-    return [p.full_name for p in sheet.players]
-
-
-def field_frame(sheet: AttendanceSheet) -> pd.DataFrame:
-    """Players x held trainings (✅ or empty), then Totale and %, then the team row."""
-    columns: dict[str, list[str]] = {}
-    per_training = Counter(sid for _, sid in sheet.present)
-    for t in sheet.trainings:
-        label = training_label(t)
-        while label in columns:  # two trainings at the same day and hour
-            label += " "
-        columns[label] = [YES if (p.id, t.id) in sheet.present else "" for p in sheet.players]
-        columns[label].append(str(per_training[t.id]))
-    present, due, share = group_field(sheet.stats.values())
-    columns["Totale"] = [
-        f"{sheet.stats[p.id].field_present}/{sheet.stats[p.id].field_held}" for p in sheet.players
-    ] + [f"{present}/{due}"]
-    columns["%"] = [pct(sheet.stats[p.id].field_pct) for p in sheet.players] + [pct(share)]
-    return pd.DataFrame(columns, index=pd.Index([*_names(sheet), TEAM], name="Giocatore"))
-
-
-def field_summary(sheet: AttendanceSheet) -> str:
-    present, _, share = group_field(sheet.stats.values())
-    n = len(sheet.trainings)
-    average = present / n if n else 0.0
-    return (
-        f"{n} allenamenti · media {average:.1f} presenti per allenamento · "
-        f"presenza di gruppo {pct(share)}"
+def year_matrix(weeks_frame: pd.DataFrame, totals_frame: pd.DataFrame) -> pd.DataFrame:
+    """Players x events of the chosen weeks (True/False, NaN = not counted), then the
+    Totale, Campo and Palestra shares of the whole period."""
+    if weeks_frame.empty:
+        return pd.DataFrame()
+    matrix = weeks_frame.pivot_table(
+        index=["player_id", "rango", "Giocatore"],
+        columns="ordine",
+        values="Presente",
+        aggfunc="first",
     )
+    for name, kind in SHARES:
+        part = of_kind(totals_frame, kind).groupby("player_id")["Presente"].mean() * 100
+        matrix[name] = part.round(1).reindex(matrix.index.get_level_values("player_id")).to_numpy()
+    return matrix.reset_index().sort_values("rango", ignore_index=True)
 
 
-def gym_cell(days: list[date], slot: int) -> str:
-    """Pale 1 = first check-in of the week, Pale 2 = second; later ones are '+n' extras."""
-    if len(days) <= slot:
-        return ""
-    text = day_label(days[slot])
-    if slot == 1 and len(days) > 2:
-        text += f" +{len(days) - 2}"
-    return text
+def pie_frame(player: pd.DataFrame, team: pd.DataFrame) -> pd.DataFrame:
+    """Presences and absences of the player and of the team, for the pie charts."""
+    rows = []
+    for group, part in (("Giocatore", player), ("Squadra", team)):
+        present = int(part["Presente"].sum())
+        rows += [(group, OUTCOMES[0], present), (group, OUTCOMES[1], len(part) - present)]
+    return pd.DataFrame(rows, columns=["Gruppo", "Esito", "Valore"])
 
 
-def gym_frame(sheet: AttendanceSheet) -> pd.DataFrame:
-    """Per ISO week Pale 1 / Pale 2, then Check-in and Obiettivo, then the team row."""
-    columns: dict[str, list[str]] = {}
-    for w in sheet.weeks:
-        weeks = [sheet.gym.get(p.id, {}).get(w, []) for p in sheet.players]
-        for slot in (0, 1):
-            columns[f"{w:%d/%m} Pale {slot + 1}"] = [gym_cell(days, slot) for days in weeks] + [
-                str(sum(1 for days in weeks if len(days) > slot))
-            ]
-    total, target = group_gym(sheet.stats.values())
-    columns["Check-in"] = [str(sheet.stats[p.id].gym_count) for p in sheet.players] + [str(total)]
-    columns["Obiettivo"] = [pct(sheet.stats[p.id].gym_pct) for p in sheet.players] + [pct(target)]
-    return pd.DataFrame(columns, index=pd.Index([*_names(sheet), TEAM], name="Giocatore"))
-
-
-def gym_summary(sheet: AttendanceSheet) -> str:
-    total, target = group_gym(sheet.stats.values())
-    average = total / len(sheet.players) if sheet.players else 0.0
-    return (
-        f"{total} check-in nel mese · media {average:.1f} per giocatore · obiettivo di gruppo "
-        f"{pct(target)} (settimane concluse). Riga {TEAM}: giocatori con almeno 1 e 2 check-in."
-    )
-
-
-# --- player history ---------------------------------------------------------------------
-
-
-def history_frame(history: PlayerHistory) -> pd.DataFrame:
+def player_events(frame: pd.DataFrame) -> pd.DataFrame:
+    """One player's events, newest first."""
+    out = frame.sort_values("ordine", ascending=False)
     return pd.DataFrame(
         {
-            "Data": [fmt_date(t.date) for t, _ in history.trainings],
-            "Orario": [fmt_time_range(t.start_time, t.end_time) for t, _ in history.trainings],
-            "Luogo": [t.location_name for t, _ in history.trainings],
-            "Presenza": ["✅ Presente" if p else "❌ Assente" for _, p in history.trainings],
+            "Data": [f"{d:%d/%m/%Y}" for d in out["Data"]],
+            "Tipo": out["Tipo"].to_list(),
+            "Evento": [
+                f"Settimana {week_label(w)}" if t == GYM else f"{d:%d/%m}"
+                for t, d, w in zip(out["Tipo"], out["Data"], out["Settimana"], strict=True)
+            ],
+            "Presente": out["Presente"].to_list(),
         }
     )

@@ -23,7 +23,7 @@ async def test_birthday_wishes_and_pastry_entry(world: World) -> None:
     wishes = world.topic("generale")[-1].text
     assert "Tanti auguri" in wishes and f"tg://user?id={MARIO.id}" in wishes
     await world.say(LUCA, "/paste")
-    assert "Mario Rossi (compleanno)" in world.last_private(LUCA).text
+    assert "Rossi Mario (compleanno)" in world.last_private(LUCA).text
 
 
 @covers(BIRTHDAYS, "Nati il 29 febbraio", "Anno non bisestile")
@@ -42,7 +42,7 @@ async def test_penance_and_settle(world: World) -> None:
     await world.click(ADMIN, "Mario", world.last_private(ADMIN))
     await world.say(ADMIN, "ritardo")
     await world.say(LUCA, "/paste")
-    assert "Mario Rossi (ritardo)" in world.last_private(LUCA).text
+    assert "Rossi Mario (ritardo)" in world.last_private(LUCA).text
     await world.say(ADMIN, "/paste_fatto")
     await world.click(ADMIN, "Mario", world.last_private(ADMIN))
     await world.say(LUCA, "/paste")

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Registrazione in chat privata
-Il sistema SHALL permettere a chiunque, coach e capitani compresi, di registrarsi con `/registrami` in chat privata con il bot, fornendo nome, cognome e data di nascita in formato GG/MM/AAAA. Come ultimo passo il sistema SHALL chiedere "Fai parte dello staff?" con due pulsanti, Sì e No, e salvare la risposta. Il coach SHALL registrarsi come staff.
+Il sistema SHALL permettere a chiunque, coach e capitani compresi, di registrarsi con `/registrami` in chat privata con il bot, fornendo nome, cognome e data di nascita in formato GG/MM/AAAA. Come ultimo passo il sistema SHALL chiedere "Fai parte dello staff?" con due pulsanti, Sì e No, e salvare la risposta. Il coach SHALL registrarsi come staff. Ovunque, nel bot e nel sito, il sistema SHALL mostrare i giocatori come "Cognome Nome" e SHALL elencarli per cognome.
 
 #### Scenario: Registrazione completa
 - **WHEN** un utente invia `/registrami` in privata, risponde con nome "Mario", cognome "Rossi" e data "15/03/1998" e preme "No"

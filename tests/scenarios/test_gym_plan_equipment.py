@@ -137,6 +137,18 @@ async def test_fewest_duties_first(world: World) -> None:
     assert f"tg://user?id={GIULIA.id}" not in text
 
 
+@covers(DUTY, "Scelta dei responsabili materiale", "Staff presente")
+async def test_staff_is_never_on_duty(world: World) -> None:
+    await _setup(world)
+    await world.register(GIULIA, staff=True)
+    await _day(world, THU, MARIO, LUCA, GIULIA)
+    await world.close_poll()
+    world.at("2026-11-26 23:00")
+    await world.say(ADMIN, "/responsabili")  # the recompute skips staff too
+    for text in _duty_messages(world):
+        assert _mentioned(text, MARIO, LUCA) and f"tg://user?id={GIULIA.id}" not in text
+
+
 @covers(DUTY, "Scelta dei responsabili materiale", "Nessun presente")
 async def test_nobody_present_no_message(world: World) -> None:
     await _setup(world)

@@ -111,8 +111,7 @@ async def close_poll(ctx: AppContext, bot: Bot, session_id: int) -> None:
         try:
             await bot.send_message(
                 ctx.group_id,
-                "🎒 <b>Responsabili materiale</b> per l'allenamento delle "
-                f"{fmt_time(training.start_time)}: {', '.join(duty)}",
+                equipment.duty_text(training, duty),
                 message_thread_id=target.thread_id,
                 reply_to_message_id=message_id,
                 allow_sending_without_reply=True,

@@ -39,8 +39,8 @@ Il sistema SHALL permettere agli admin di creare un allenamento singolo, non ric
 Il sistema SHALL permettere agli admin di annullare un allenamento. Gli allenamenti annullati SHALL essere esclusi dalle statistiche.
 
 #### Scenario: Annullamento prima dell'apertura del sondaggio
-- **WHEN** un admin annulla l'allenamento di domani
-- **THEN** domani alle 07:00 il sistema non invia il sondaggio per quell'allenamento
+- **WHEN** un admin annulla l'allenamento di domani prima delle 16:00
+- **THEN** alle 16:00 il sistema non invia il sondaggio per quell'allenamento
 
 #### Scenario: Annullamento con sondaggio aperto
 - **WHEN** un admin annulla l'allenamento di oggi alle 11:00

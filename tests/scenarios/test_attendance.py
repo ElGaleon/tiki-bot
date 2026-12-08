@@ -16,7 +16,7 @@ async def _day(world: World, slot: str = "gio 20:00-22:00 Parco Nord") -> int:
     return (await world.only_session(THU)).id
 
 
-@covers(CAP, "Apertura del sondaggio alle 07:00", "Giorno con allenamento")
+@covers(CAP, "Apertura del sondaggio il giorno prima", "Giorno con allenamento")
 @covers(CAP, "Meteo nel messaggio informativo", "Servizio meteo non raggiungibile")
 @covers(
     CAP,
@@ -27,7 +27,7 @@ async def _day(world: World, slot: str = "gio 20:00-22:00 Parco Nord") -> int:
 async def test_poll_opens_without_weather_when_service_down(world: World) -> None:
     await _day(world)  # the default HTTP handler answers 503 to Open-Meteo
     info, poll = world.topic("campo")[-2:]
-    assert "Allenamento di oggi" in info.text
+    assert "Allenamento di domani" in info.text and "Vota entro domani alle 15:00" in info.text
     maps = "https://www.google.com/maps/search/?api=1&query=45.5,9.2"
     assert f'\n🕗 20:00–22:00\n📍 <a href="{maps}">Parco Nord</a>\n' in info.text
     assert info.text.count("\n🌡️ previsione non disponibile\n") == 1  # weather line kept
@@ -35,7 +35,7 @@ async def test_poll_opens_without_weather_when_service_down(world: World) -> Non
     assert [o["text"] for o in poll.poll["options"]] == ["✅ Presente", "❌ Assente"]
 
 
-@covers(CAP, "Apertura del sondaggio alle 07:00", "Giorno senza allenamento")
+@covers(CAP, "Apertura del sondaggio il giorno prima", "Giorno senza allenamento")
 async def test_no_training_no_message(world: World) -> None:
     await world.setup_topics()
     await world.add_recurring("mar 20:00-22:00 Parco Nord")
@@ -43,13 +43,32 @@ async def test_no_training_no_message(world: World) -> None:
     assert len(world.topic("campo")) == 1  # only the /imposta_topic confirmation
 
 
-@covers(CAP, "Apertura del sondaggio alle 07:00", "Riavvio durante la finestra")
+@covers(CAP, "Apertura del sondaggio il giorno prima", "Riavvio durante la finestra")
 async def test_restart_in_window_sends_missing_poll(world: World) -> None:
     await world.setup_topics()
     await world.add_recurring("gio 20:00-22:00 Parco Nord")
     world.at("2026-11-26 09:00")  # the bot was down at 07:00
     await world.restart()
     assert len(world.tg.calls_of("sendPoll")) == 1
+
+
+@covers(CAP, "Apertura del sondaggio il giorno prima", "Riavvio dopo le 16:00")
+async def test_restart_after_16_sends_tomorrows_poll(world: World) -> None:
+    await world.setup_topics()
+    await world.add_recurring("ven 20:00-22:00 Parco Nord")
+    world.at("2026-11-26 17:00")  # Thursday: the bot was down at 16:00
+    await world.restart()
+    (poll,) = world.tg.calls_of("sendPoll")
+    assert "27/11" in str(poll)
+
+
+@covers(CAP, "Apertura del sondaggio il giorno prima", "Allenamento extra per domani")
+async def test_extra_for_tomorrow_gets_poll_now(world: World) -> None:
+    await world.setup_topics()
+    world.at("2026-11-26 18:00")
+    await world.add_extra("27/11/2026 19:00-21:00 Parco Nord")
+    info, poll = world.topic("campo")[-2:]
+    assert "Allenamento di domani" in info.text and poll.poll is not None
 
 
 @covers(CAP, "Conteggio delle risposte", "Cambio di risposta", "Voto ritirato")

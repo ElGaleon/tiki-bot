@@ -10,7 +10,7 @@ Il sistema SHALL rispondere a `/allenamento <giorno>`, nel gruppo configurato e 
 - **THEN** il sistema risponde con una riga per 20:00, una per Parco Nord con link Google Maps e una per il meteo delle 20:00
 
 #### Scenario: Stesso formato del sondaggio
-- **WHEN** un utente invia `/allenamento oggi` dopo le 07:00
+- **WHEN** un utente invia `/allenamento oggi` dopo l'apertura del sondaggio
 - **THEN** le righe di orario, luogo e meteo sono identiche a quelle del messaggio del sondaggio di oggi
 
 #### Scenario: Data a due cifre

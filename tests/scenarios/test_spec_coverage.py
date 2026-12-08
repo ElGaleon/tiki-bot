@@ -52,7 +52,8 @@ def test_no_stale_coverage_or_exclusions() -> None:
 
 
 def test_fixed_times_match_specs() -> None:
-    assert time(7, 0) == config.POLL_OPEN_AT
+    assert time(16, 0) == config.POLL_OPEN_AT  # the day before
+    assert time(7, 0) == config.CARPOOL_OPEN_AT
     assert time(13, 0) == config.POLL_PING_AT
     assert time(15, 0) == config.POLL_CLOSE_AT
     assert time(9, 0) == config.BIRTHDAYS_AT

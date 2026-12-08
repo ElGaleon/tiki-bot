@@ -31,6 +31,6 @@ Il sistema SHALL permettere a un admin di associare il topic corrente a uno dei 
 ### Requirement: Topic mancante
 Se una funzione deve pubblicare in un topic non ancora associato, il sistema SHALL saltare la pubblicazione e registrare un avviso nei log, senza interrompersi.
 
-#### Scenario: Topic campo non configurato alle 07:00
-- **WHEN** alle 07:00 c'è un allenamento ma il topic campo non è associato
+#### Scenario: Topic campo non configurato all'apertura del sondaggio
+- **WHEN** alle 16:00 c'è un allenamento il giorno dopo ma il topic campo non è associato
 - **THEN** il sistema non invia il sondaggio e registra un avviso nei log

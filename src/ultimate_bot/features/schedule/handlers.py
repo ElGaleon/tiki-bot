@@ -196,8 +196,8 @@ async def place_given(update: Update, context: Ctx) -> int:
                     db, day, start, service.Place(name, lat, lon), end=end
                 )
             await message.reply_text(f"✅ Allenamento extra creato: {escape(_label(created))}")
-            # Same-day extra inside the poll window gets its poll right away.
-            if day == today() and field_jobs.poll_window_open(now()):
+            # An extra whose poll window is already open gets its poll right away.
+            if field_jobs.poll_window_open(day, now()):
                 await field_jobs.publish_poll(ctx, context.bot, created.id)
             await carpool.on_created_or_edited(
                 ctx, context.bot, carpool.job_queue(context), created.id

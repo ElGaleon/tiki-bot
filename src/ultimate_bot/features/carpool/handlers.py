@@ -11,7 +11,7 @@ from telegram.ext import (
     filters,
 )
 
-from ultimate_bot.config import CONVERSATION_TIMEOUT_SECONDS, POLL_OPEN_AT
+from ultimate_bot.config import CARPOOL_OPEN_AT, CONVERSATION_TIMEOUT_SECONDS
 from ultimate_bot.core.keyboards import callback_ints, grid
 from ultimate_bot.core.timeutil import fmt_time, now
 from ultimate_bot.core.types import App, Ctx, app_ctx
@@ -327,6 +327,6 @@ def register(app: App) -> None:
 
     jq = app.job_queue
     assert jq is not None
-    jq.run_daily(jobs.open_job, POLL_OPEN_AT, name="carpool_open")
+    jq.run_daily(jobs.open_job, CARPOOL_OPEN_AT, name="carpool_open")
     # After field_attendance's catch-up (when=5), which materializes today's sessions.
     jq.run_once(jobs.catch_up_job, when=10, name="carpool_catch_up")

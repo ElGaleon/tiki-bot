@@ -15,6 +15,7 @@ from telegram import Update
 from tests.scenarios.fake_telegram import FakeTelegram, Sent
 from ultimate_bot.app import build_application
 from ultimate_bot.config import (
+    CARPOOL_OPEN_AT,
     MATERIALIZE_AT,
     POLL_CLOSE_AT,
     POLL_OPEN_AT,
@@ -168,10 +169,11 @@ class World:
         await self.run_job("materialize")
 
     async def open_day(self, day: date) -> None:
-        """00:05 planning, then the 07:00 poll and carpool message."""
-        await self.materialize(day)
-        self.at_time(POLL_OPEN_AT, day)
+        """The poll at 16:00 the day before, then 00:05 planning and the 07:00 carpool message."""
+        self.at_time(POLL_OPEN_AT, day - timedelta(days=1))
         await self.run_job("poll_open")
+        await self.materialize(day)
+        self.at_time(CARPOOL_OPEN_AT, day)
         await self.run_job("carpool_open")
 
     async def ping(self) -> None:

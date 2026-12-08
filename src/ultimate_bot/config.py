@@ -10,12 +10,13 @@ TZ = ZoneInfo("Europe/Rome")
 
 # Fixed the daily schedule (Europe/Rome).
 # Constants on purpose: they are team rules, not deploy knobs.
-POLL_OPEN_AT = time(7, 0)
+POLL_OPEN_AT = time(16, 0)  # the day before the training
 POLL_PING_AT = time(13, 0)
 POLL_CLOSE_AT = time(15, 0)
 BIRTHDAYS_AT = time(9, 0)
 MONTHLY_SUMMARY_AT = time(9, 0)
 MATERIALIZE_AT = time(0, 5)
+CARPOOL_OPEN_AT = time(7, 0)  # the training day
 
 SCHEDULE_HORIZON_DAYS = 14
 GYM_WEEKLY_TARGET = 2

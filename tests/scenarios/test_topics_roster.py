@@ -58,7 +58,7 @@ async def test_non_admin_cannot_bind(world: World) -> None:
     assert await world.topic_thread("campo") is None
 
 
-@covers(TOPICS, "Topic mancante", "Topic campo non configurato alle 07:00")
+@covers(TOPICS, "Topic mancante", "Topic campo non configurato all'apertura del sondaggio")
 async def test_missing_field_topic(world: World, caplog: pytest.LogCaptureFixture) -> None:
     await world.add_recurring("gio 20:00-22:00 Parco Nord")
     with caplog.at_level(logging.WARNING):

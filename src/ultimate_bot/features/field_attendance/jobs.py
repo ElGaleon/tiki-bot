@@ -1,12 +1,12 @@
-"""Poll publishing, 13:00 ping, 15:00 close and restart catch-up."""
+"""Poll publishing (16:00 the day before), 13:00 ping, 15:00 close and restart catch-up."""
 
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from telegram import Bot
 from telegram.error import BadRequest, TelegramError
 
-from ultimate_bot.config import POLL_CLOSE_AT, POLL_OPEN_AT
+from ultimate_bot.config import POLL_CLOSE_AT, POLL_OPEN_AT, TZ
 from ultimate_bot.core.mention import mention_player
 from ultimate_bot.core.timeutil import fmt_time, fmt_time_range, now, today
 from ultimate_bot.core.training_text import training_lines
@@ -24,8 +24,16 @@ log = logging.getLogger(__name__)
 QUESTION_MAX = 300
 
 
-def poll_window_open(at: datetime) -> bool:
-    return POLL_OPEN_AT <= at.time() < POLL_CLOSE_AT
+def poll_window_open(day: date, at: datetime) -> bool:
+    """The poll of a training on `day` runs from 16:00 the day before to 15:00 that day."""
+    opens = datetime.combine(day - timedelta(days=1), POLL_OPEN_AT, tzinfo=TZ)
+    return opens <= at < datetime.combine(day, POLL_CLOSE_AT, tzinfo=TZ)
+
+
+def poll_days(at: datetime) -> list[date]:
+    """Training days whose poll window contains `at`: today before 15:00, tomorrow from 16:00."""
+    days = (at.date(), at.date() + timedelta(days=1))
+    return [d for d in days if poll_window_open(d, at)]
 
 
 def poll_question(s: Session) -> str:
@@ -57,7 +65,9 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
     if training is None or training.poll_id is not None or target is None:
         return False
 
-    lines = ["🥏 <b>Allenamento di oggi</b>", *await info_lines(ctx, training)]
+    tomorrow = training.date > today()
+    title = "Allenamento di domani" if tomorrow else "Allenamento di oggi"
+    lines = [f"🥏 <b>{title}</b>", *await info_lines(ctx, training)]
     if pastries:
         lines += [
             "",
@@ -66,7 +76,8 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
         ]
     lines += [
         "",
-        f"Vota entro le {fmt_time(POLL_CLOSE_AT)}. Fanno fede le presenze del bot (/classifica).",
+        f"Vota entro {'domani alle' if tomorrow else 'le'} {fmt_time(POLL_CLOSE_AT)}. "
+        "Fanno fede le presenze del bot (/classifica).",
     ]
 
     await bot.send_message(
@@ -120,10 +131,11 @@ async def close_poll(ctx: AppContext, bot: Bot, session_id: int) -> None:
             log.exception("Cannot send equipment duty for session %s", session_id)
 
 
-async def open_todays_polls(ctx: AppContext, bot: Bot) -> None:
+async def open_due_polls(ctx: AppContext, bot: Bot) -> None:
+    """Plan the coming days and publish every missing poll whose window is open now."""
     async with ctx.db.begin() as db:
         await schedule.materialize(db, today())
-        pending = [s.id for s in await service.needing_poll(db, today())]
+        pending = [s.id for d in poll_days(now()) for s in await service.needing_poll(db, d)]
     for session_id in pending:
         try:
             await publish_poll(ctx, bot, session_id)
@@ -142,7 +154,7 @@ async def close_due_polls(ctx: AppContext, bot: Bot) -> None:
 
 
 async def open_job(context: Ctx) -> None:
-    await open_todays_polls(app_ctx(context), context.bot)
+    await open_due_polls(app_ctx(context), context.bot)
 
 
 async def close_job(context: Ctx) -> None:
@@ -179,8 +191,4 @@ async def ping_job(context: Ctx) -> None:
 async def catch_up(ctx: AppContext, bot: Bot) -> None:
     """Run at startup: recover from downtime during the poll window."""
     await close_due_polls(ctx, bot)
-    if poll_window_open(now()):
-        await open_todays_polls(ctx, bot)
-    else:
-        async with ctx.db.begin() as db:
-            await schedule.materialize(db, today())
+    await open_due_polls(ctx, bot)

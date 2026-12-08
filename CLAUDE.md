@@ -46,7 +46,7 @@ docker compose logs -f bot               # follow logs
 - All dates/times are `Europe/Rome` (`zoneinfo`). Use `core/timeutil.py`, never naive `datetime.now()`.
 - Coach/captain = admin of the configured group (`getChatAdministrators`, cached 5 min). Admin actions run in private chat and re-check admin on every callback.
 - The bot only acts in `GROUP_CHAT_ID` and private chats; ignore every other chat.
-- Field poll: native, non-anonymous, options Presente/Assente, opens 07:00, ping 13:00, closes 15:00. Admin corrections beat poll answers. Non-voters count as absent.
+- Field poll: native, non-anonymous, options Presente/Assente, opens 16:00 the day before, ping 13:00, closes 15:00 on the day. Carpool message stays at 07:00 on the day. Admin corrections beat poll answers. Non-voters count as absent.
 - Gym: one check-in per player per Rome day from a non-forwarded photo in the gym topic. Weekly target 2, capped at 100% per ISO week. Leaderboard uses absolute counts.
 - Monthly winners: max absolute count, ties all win, nobody if max is 0.
 

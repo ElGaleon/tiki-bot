@@ -89,7 +89,7 @@ Vincoli:
 - Gli allenamenti extra sono sessioni con `recurring_id = NULL`.
 
 ### Sondaggio campo
-- **07:00:** per ogni sessione `scheduled` di oggi il bot invia nel topic campo:
+- **16:00 del giorno prima:** per ogni sessione `scheduled` di domani il bot invia nel topic campo (finestra del sondaggio: dalle 16:00 del giorno prima alle 15:00 del giorno, `poll_window_open(day, at)`):
   1. un messaggio info con orario, luogo, meteo e lista paste;
   2. il sondaggio nativo (`is_anonymous=False`, opzioni `✅ Presente` / `❌ Assente`).
   Salva `poll_id` e `poll_message_id` nel DB, non in memoria: così le risposte restano agganciate alla sessione dopo un riavvio.
@@ -99,8 +99,9 @@ Vincoli:
   - una riga con `source=admin` non viene sovrascritta da un voto.
 - **13:00:** un solo messaggio nel topic campo menziona i giocatori registrati che non hanno risposto.
 - **15:00:** `stopPoll` e `poll_closed = true`. Le risposte che arrivano dopo vengono ignorate.
-- **Catch-up all'avvio:** se sono tra le 07:00 e le 15:00 e una sessione di oggi non ha sondaggio, il bot lo invia. Se sono passate le 15:00 e il sondaggio è ancora aperto, lo chiude.
-- **Sessione extra creata oggi prima delle 15:00:** il sondaggio parte subito.
+- **Catch-up all'avvio:** ogni sessione la cui finestra è aperta (oggi prima delle 15:00, domani dalle 16:00) e senza sondaggio riceve il sondaggio. Se sono passate le 15:00 e il sondaggio è ancora aperto, lo chiude.
+- **Sessione extra creata con la finestra già aperta:** il sondaggio parte subito.
+- **Passaggi:** il messaggio passaggi resta alle 07:00 del giorno dell'allenamento (`CARPOOL_OPEN_AT`).
 - **Annullamento:** se il sondaggio è aperto, il bot lo chiude e pubblica un avviso nel topic campo. Le sessioni annullate non contano nelle statistiche.
 
 ### Correzioni admin in chat privata

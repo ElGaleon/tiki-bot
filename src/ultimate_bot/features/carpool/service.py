@@ -7,7 +7,7 @@ from enum import StrEnum
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ultimate_bot.config import POLL_OPEN_AT, TZ
+from ultimate_bot.config import CARPOOL_OPEN_AT, TZ
 from ultimate_bot.core.timeutil import fmt_time, parse_time
 from ultimate_bot.db.models import (
     BY_SURNAME,
@@ -65,7 +65,7 @@ def is_open(training: Session, at: datetime) -> bool:
 
 def should_publish_now(training: Session, at: datetime) -> bool:
     """Today's message goes out from 07:00 until the training starts."""
-    return training.date == at.date() and at.time() >= POLL_OPEN_AT and is_open(training, at)
+    return training.date == at.date() and at.time() >= CARPOOL_OPEN_AT and is_open(training, at)
 
 
 def validate_seats(seats: int) -> int:

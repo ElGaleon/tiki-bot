@@ -6,20 +6,28 @@ Raccoglie le presenze agli allenamenti in campo con un sondaggio Telegram giorna
 
 ## ADDED Requirements
 
-### Requirement: Apertura del sondaggio alle 07:00
-Il sistema SHALL inviare alle 07:00 Europe/Rome, nel topic campo, un messaggio informativo e un sondaggio nativo non anonimo per ogni allenamento non annullato del giorno. Il messaggio informativo contiene orario, luogo, meteo e lista paste. Il sondaggio ha le opzioni "✅ Presente" e "❌ Assente".
+### Requirement: Apertura del sondaggio il giorno prima
+Il sistema SHALL inviare alle 16:00 Europe/Rome del giorno prima, nel topic campo, un messaggio informativo e un sondaggio nativo non anonimo per ogni allenamento non annullato del giorno dopo. Il sondaggio resta aperto fino alle 15:00 del giorno dell'allenamento. Il messaggio informativo contiene "Allenamento di domani", orario, luogo, meteo, lista paste e "Vota entro domani alle 15:00". Il sondaggio ha le opzioni "✅ Presente" e "❌ Assente". Un allenamento creato o riattivato quando la sua finestra è già aperta SHALL ricevere il sondaggio subito.
 
 #### Scenario: Giorno con allenamento
-- **WHEN** sono le 07:00 di un martedì con allenamento alle 20:00
-- **THEN** il topic campo riceve il messaggio informativo e il sondaggio per quell'allenamento
+- **WHEN** sono le 16:00 di un mercoledì e giovedì c'è allenamento alle 20:00
+- **THEN** il topic campo riceve il messaggio informativo dell'allenamento di domani e il sondaggio
 
 #### Scenario: Giorno senza allenamento
-- **WHEN** sono le 07:00 di un giorno senza allenamenti
+- **WHEN** sono le 16:00 e il giorno dopo non ci sono allenamenti
 - **THEN** il sistema non invia nulla nel topic campo
 
 #### Scenario: Riavvio durante la finestra
 - **WHEN** il bot si riavvia alle 09:00 e il sondaggio di oggi non è mai stato inviato
 - **THEN** il sistema lo invia all'avvio
+
+#### Scenario: Riavvio dopo le 16:00
+- **WHEN** il bot si riavvia alle 17:00 e il sondaggio dell'allenamento di domani non è mai stato inviato
+- **THEN** il sistema lo invia all'avvio
+
+#### Scenario: Allenamento extra per domani
+- **WHEN** alle 18:00 un admin crea un allenamento extra per domani
+- **THEN** il sistema invia subito il messaggio informativo e il sondaggio
 
 ### Requirement: Conteggio delle risposte
 Il sistema SHALL registrare la presenza o l'assenza di un giocatore a ogni sua risposta al sondaggio, finché il sondaggio è aperto. Se il giocatore ritira il voto, il sistema SHALL considerarlo senza risposta.
@@ -72,5 +80,5 @@ Il sistema SHALL permettere agli admin, in chat privata con `/presenze`, di sceg
 Il sistema SHALL includere nel messaggio informativo la previsione per luogo e ora dell'allenamento: temperatura, probabilità di pioggia e condizione. Se la previsione non è disponibile, il messaggio SHALL essere inviato comunque, senza meteo.
 
 #### Scenario: Servizio meteo non raggiungibile
-- **WHEN** alle 07:00 il servizio meteo non risponde
+- **WHEN** alle 16:00 del giorno prima il servizio meteo non risponde
 - **THEN** il sistema invia messaggio informativo e sondaggio senza la sezione meteo

@@ -36,7 +36,7 @@ Le sessioni pianificate da una ricorrenza SHALL avere lo stesso orario di fine d
 Il sistema SHALL mostrare l'orario come intervallo `inizio–fine` nel messaggio informativo e nella domanda del sondaggio del campo, nella risposta a `/allenamento`, nel messaggio passaggi e negli elenchi di allenamenti mostrati agli admin. Per gli allenamenti salvati prima di questa modifica, senza orario di fine, il sistema SHALL mostrare solo l'inizio.
 
 #### Scenario: Sondaggio con intervallo
-- **WHEN** alle 07:00 parte il sondaggio di un allenamento dalle 20:00 alle 22:00
+- **WHEN** alle 16:00 del giorno prima parte il sondaggio di un allenamento dalle 20:00 alle 22:00
 - **THEN** il messaggio informativo e la domanda del sondaggio mostrano 20:00–22:00
 
 #### Scenario: Allenamento senza fine

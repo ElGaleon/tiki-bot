@@ -28,7 +28,7 @@ Il sistema SHALL permettere agli admin, in chat privata, di aggiungere un giocat
 Il sistema SHALL mostrare la lista paste aperta a chiunque usi `/paste`. SHALL anche includerla nel messaggio informativo di ogni sondaggio campo, quando non è vuota.
 
 #### Scenario: Promemoria all'allenamento
-- **WHEN** alle 07:00 parte il sondaggio campo e la lista contiene due giocatori
+- **WHEN** alle 16:00 del giorno prima parte il sondaggio campo e la lista contiene due giocatori
 - **THEN** il messaggio informativo ricorda a entrambi di portare le paste
 
 #### Scenario: Lista vuota

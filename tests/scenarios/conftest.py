@@ -10,10 +10,11 @@ from ultimate_bot.config import TZ
 from ultimate_bot.core import timeutil
 
 # Fixed times as the specs state them. Modules import them by value, so a local experiment in
-# config.py (e.g. POLL_OPEN_AT = 16:00) would break the day order of every scenario; it is
+# config.py (e.g. POLL_OPEN_AT = 07:00) would break the day order of every scenario; it is
 # reported once by test_fixed_times_match_specs instead.
 SPEC_TIMES = {
-    "POLL_OPEN_AT": time(7, 0),
+    "POLL_OPEN_AT": time(16, 0),
+    "CARPOOL_OPEN_AT": time(7, 0),
     "POLL_PING_AT": time(13, 0),
     "POLL_CLOSE_AT": time(15, 0),
     "BIRTHDAYS_AT": time(9, 0),

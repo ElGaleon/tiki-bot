@@ -2,7 +2,7 @@
 
 Bot Telegram della squadra di ultimate frisbee. Vive in un gruppo con i topic e gestisce:
 
-- presenze in campo con sondaggio giornaliero (07:00 apertura, 13:00 ping a chi non ha votato, 15:00 chiusura e scelta dei 4 responsabili materiale);
+- presenze in campo con sondaggio per ogni allenamento (apertura alle 16:00 del giorno prima, 13:00 ping a chi non ha votato, 15:00 chiusura e scelta dei 4 responsabili materiale);
 - scheda palestra (PDF o XLSX) caricata dai coach;
 - presenze in palestra da foto (max 1 al giorno, obiettivo 2 a settimana);
 - classifica, statistiche per periodo e riepilogo mensile con premiazione;

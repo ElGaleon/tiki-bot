@@ -13,6 +13,7 @@ from ultimate_bot.core.timeutil import fmt_date, fmt_time
 from ultimate_bot.db.models import BY_SURNAME, SESSION_SCHEDULED, EquipmentDuty, Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.field_attendance import service as attendance
+from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.stats import service as stats
 
 
@@ -48,10 +49,15 @@ def pick(
 async def assign(
     session: AsyncSession, training: Session, rng: random.Random | None = None
 ) -> list[Player]:
-    """Pick and store the duty players of a closed session. Empty if cancelled or nobody came."""
+    """Pick and store the duty players of a closed session among the present non-staff.
+
+    Empty if cancelled or no athlete came.
+    """
     if training.status != SESSION_SCHEDULED:
         return []
-    present = await attendance.present_ids(session, training.id)
+    # Staff never carries the equipment: only athletes are candidates.
+    athletes = {p.id for p in await roster.athletes(session)}
+    present = await attendance.present_ids(session, training.id) & athletes
     if not present:
         return []
     day = training.date

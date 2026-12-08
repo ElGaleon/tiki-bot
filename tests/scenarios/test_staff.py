@@ -101,7 +101,7 @@ async def test_poll_results_for_staff_only(world: World) -> None:
     await world.say(ADMIN, "/sondaggio")  # admin, not even registered
     text = world.last_private(ADMIN).text
     assert "📊 <b>Sondaggio gio 26/11/2026</b>\n🕗 20:00–22:00\n📍" in text
-    assert "✅ Presenti (2): Giulia Verdi, Mario Rossi" in text
+    assert "✅ Presenti (2): Mario Rossi, Giulia Verdi" in text
     assert "❌ Assenti (0): —" in text
     assert "⏳ Non votanti (1): Luca Bianchi" in text
 

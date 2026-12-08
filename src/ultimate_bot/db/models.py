@@ -44,6 +44,15 @@ class Player(Base):
     def full_name(self) -> str:
         return f"{self.first_name} {self.last_name}".strip()
 
+    @property
+    def sort_key(self) -> tuple[str, str]:
+        """Python twin of BY_SURNAME."""
+        return (self.last_name.casefold(), self.first_name.casefold())
+
+
+# Players are always listed alphabetically by surname, then first name.
+BY_SURNAME = (func.lower(Player.last_name), func.lower(Player.first_name))
+
 
 class Topic(Base):
     __tablename__ = "topics"

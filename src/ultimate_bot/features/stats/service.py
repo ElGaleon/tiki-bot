@@ -213,14 +213,14 @@ def format_report(stats: list[PlayerStats], start: date, end: date, title: str) 
     if not stats:
         return "\n".join([*lines, "Nessun giocatore registrato."])
     lines.append("🥏 <b>Campo</b>")
-    by_field = sorted(stats, key=lambda s: (-s.field_present, s.player.full_name))
+    by_field = sorted(stats, key=lambda s: (-s.field_present, s.player.sort_key))
     for i, s in enumerate(by_field, 1):
         lines.append(
             f"{i}. {escape(s.player.full_name)} – {s.field_present}/{s.field_held}"
             f" ({pct(s.field_pct)})"
         )
     lines += ["", "🏋️ <b>Palestra</b>"]
-    by_gym = sorted(stats, key=lambda s: (-s.gym_count, s.player.full_name))
+    by_gym = sorted(stats, key=lambda s: (-s.gym_count, s.player.sort_key))
     for i, s in enumerate(by_gym, 1):
         lines.append(
             f"{i}. {escape(s.player.full_name)} – {s.gym_count} (obiettivo {pct(s.gym_pct)})"

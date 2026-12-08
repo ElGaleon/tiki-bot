@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ultimate_bot.config import POLL_OPEN_AT, TZ
 from ultimate_bot.core.timeutil import fmt_time, parse_time
 from ultimate_bot.db.models import (
+    BY_SURNAME,
     SESSION_SCHEDULED,
     CarpoolOffer,
     CarpoolRequest,
@@ -110,7 +111,7 @@ async def _passengers(db: AsyncSession, offer_id: int) -> list[Player]:
         select(Player)
         .join(CarpoolRide, CarpoolRide.passenger_id == Player.id)
         .where(CarpoolRide.offer_id == offer_id)
-        .order_by(CarpoolRide.created_at, Player.first_name)
+        .order_by(CarpoolRide.created_at, *BY_SURNAME)
     )
     return list(result.scalars())
 
@@ -248,7 +249,7 @@ async def board(db: AsyncSession, training: Session) -> Board:
         select(Player, CarpoolRequest.place)
         .join(CarpoolRequest, CarpoolRequest.player_id == Player.id)
         .where(CarpoolRequest.session_id == training.id)
-        .order_by(CarpoolRequest.created_at, Player.first_name)
+        .order_by(CarpoolRequest.created_at, *BY_SURNAME)
     )
     return Board(training, cars, [(p, place) for p, place in requests.all()])
 

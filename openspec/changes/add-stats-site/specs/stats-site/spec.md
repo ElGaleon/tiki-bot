@@ -60,7 +60,7 @@ La pagina "Statistiche" SHALL mostrare la classifica campo e palestra con gli st
 
 #### Scenario: Ordinamento per nome
 - **WHEN** un giocatore ordina per nome
-- **THEN** le classifiche elencano i giocatori in ordine alfabetico
+- **THEN** le classifiche elencano i giocatori in ordine alfabetico per cognome (poi nome)
 
 ### Requirement: Storico del giocatore
 La pagina "Giocatore" SHALL mostrare, per il giocatore e il periodo scelti, ogni allenamento tenuto dal suo ingresso con presente o assente, e i giorni di palestra.

@@ -32,7 +32,7 @@ from ultimate_bot.features.stats.service import (
 TEAM = "Squadra"
 YES = "✅"
 MAX_PERIOD_DAYS = 366
-SORTS = {"presenze": "Presenze", "percentuale": "Percentuale", "nome": "Nome"}
+SORTS = {"presenze": "Presenze", "percentuale": "Percentuale", "nome": "Cognome"}
 CUSTOM = "Personalizzato"
 
 
@@ -93,8 +93,8 @@ def shortcuts(today: date, season: Season | None) -> dict[str, tuple[date, date]
 
 
 def sort_rows(rows: list[PlayerStats], by: str, field: bool) -> list[PlayerStats]:
-    def name(s: PlayerStats) -> str:
-        return s.player.full_name
+    def name(s: PlayerStats) -> tuple[str, str]:
+        return s.player.sort_key
 
     if by == "nome":
         return sorted(rows, key=name)

@@ -69,8 +69,10 @@ async def register(
     last_name: str,
     birthdate: date,
     today: date,
+    staff: bool = False,
 ) -> Player:
     player = await get_or_create(session, telegram_user_id, first_name, last_name, today)
+    player.staff = staff
     player.first_name = validate_name(first_name)
     player.last_name = validate_name(last_name)
     player.birthdate = birthdate
@@ -80,6 +82,14 @@ async def register(
 
 async def list_players(session: AsyncSession) -> list[Player]:
     result = await session.execute(select(Player).order_by(Player.first_name, Player.last_name))
+    return list(result.scalars())
+
+
+async def athletes(session: AsyncSession) -> list[Player]:
+    """Players counted in attendance stats: everyone but the staff."""
+    result = await session.execute(
+        select(Player).where(Player.staff.is_(False)).order_by(Player.first_name, Player.last_name)
+    )
     return list(result.scalars())
 
 

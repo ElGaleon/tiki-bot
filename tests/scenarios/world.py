@@ -377,11 +377,13 @@ class World:
         first: str | None = None,
         last: str | None = None,
         birth: str = "15/03/1998",
+        staff: bool = False,
     ) -> None:
         await self.say(user, "/registrami")
         await self.say(user, first or user.first_name)
         await self.say(user, last or user.last_name or "X")
         await self.say(user, birth)
+        await self.click(user, "Sì" if staff else "No", self.last_private(user))
 
     async def add_recurring(self, slot: str, place: str = "45.5,9.2") -> None:
         await self.say(ADMIN, "/ricorrenti")

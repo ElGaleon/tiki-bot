@@ -76,11 +76,11 @@ async def present_ids(session: AsyncSession, session_id: int) -> set[int]:
 
 
 async def non_voters(session: AsyncSession, session_id: int) -> list[Player]:
-    """Registered players with no answer (nor admin entry) for the session."""
+    """Registered non-staff players with no answer (nor admin entry) for the session."""
     answered = select(FieldAttendance.player_id).where(FieldAttendance.session_id == session_id)
     result = await session.execute(
         select(Player)
-        .where(Player.registered.is_(True), Player.id.not_in(answered))
+        .where(Player.registered.is_(True), Player.staff.is_(False), Player.id.not_in(answered))
         .order_by(Player.first_name)
     )
     return list(result.scalars())
@@ -101,3 +101,19 @@ async def open_polls(session: AsyncSession, up_to: date | None = None) -> list[S
         query = query.where(Session.date <= up_to)
     result = await session.execute(query.order_by(Session.date, Session.start_time))
     return list(result.scalars())
+
+
+async def poll_results(
+    session: AsyncSession, session_id: int
+) -> tuple[list[Player], list[Player], list[Player]]:
+    """(present, absent, non-voters) of a session; admin corrections are already in the rows."""
+    rows = await session.execute(
+        select(Player, FieldAttendance.present)
+        .join(FieldAttendance, FieldAttendance.player_id == Player.id)
+        .where(FieldAttendance.session_id == session_id)
+        .order_by(Player.first_name, Player.last_name)
+    )
+    answers = rows.all()
+    present = [p for p, is_present in answers if is_present]
+    absent = [p for p, is_present in answers if not is_present]
+    return present, absent, await non_voters(session, session_id)

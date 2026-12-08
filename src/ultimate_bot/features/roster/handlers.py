@@ -3,7 +3,7 @@
 import logging
 from html import escape
 
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import Bot, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import (
     CallbackQueryHandler,
@@ -24,7 +24,7 @@ from ultimate_bot.features.roster import service
 
 log = logging.getLogger(__name__)
 
-FIRST, LAST, BIRTH = range(3)
+FIRST, LAST, BIRTH, STAFF = range(4)
 EDIT_PICK, EDIT_VALUE = range(10, 12)
 REGISTER_PAYLOAD = "registrami"
 
@@ -36,6 +36,7 @@ HELP = (
     "/stats GG/MM/AAAA GG/MM/AAAA – presenze in un periodo\n"
     "/sito – link al sito statistiche\n"
     "/paste – chi deve portare le paste\n\n"
+    "Staff, coach e capitani: /sondaggio\n"
     "Coach e capitani: /stagione /ricorrenti /allenamento_extra /modifica_allenamento "
     "/annulla_allenamento /presenze /palestra_correggi /giocatori /paste_aggiungi /paste_fatto"
 )
@@ -123,16 +124,43 @@ async def got_last(update: Update, context: Ctx) -> int:
     return BIRTH
 
 
+STAFF_QUESTION = "Fai parte dello <b>staff</b> (coach, preparatore…)?"
+STAFF_KEYBOARD = InlineKeyboardMarkup(
+    [
+        [
+            InlineKeyboardButton("Sì", callback_data="rs:1"),
+            InlineKeyboardButton("No", callback_data="rs:0"),
+        ]
+    ]
+)
+
+
 async def got_birth(update: Update, context: Ctx) -> int:
     message = update.effective_message
-    user = update.effective_user
-    assert message is not None and message.text is not None and user is not None
-    assert context.user_data is not None
+    assert message is not None and message.text is not None and context.user_data is not None
     try:
-        birthdate = service.validate_birthdate(message.text, today())
+        context.user_data["birth"] = service.validate_birthdate(message.text, today())
     except service.ValidationError as err:
         await message.reply_text(f"{err} Riprova.")
         return BIRTH
+    await message.reply_text(STAFF_QUESTION, reply_markup=STAFF_KEYBOARD)
+    return STAFF
+
+
+async def staff_text(update: Update, context: Ctx) -> int:
+    assert update.effective_message is not None
+    await update.effective_message.reply_text(
+        f"Usa i pulsanti. {STAFF_QUESTION}", reply_markup=STAFF_KEYBOARD
+    )
+    return STAFF
+
+
+async def staff_chosen(update: Update, context: Ctx) -> int:
+    query = update.callback_query
+    user = update.effective_user
+    assert query is not None and user is not None and context.user_data is not None
+    (staff,) = callback_ints(query.data)
+    birthdate = context.user_data.pop("birth")
     async with app_ctx(context).db.begin() as session:
         player = await service.register(
             session,
@@ -141,11 +169,16 @@ async def got_birth(update: Update, context: Ctx) -> int:
             context.user_data.pop("last"),
             birthdate,
             today(),
+            staff=bool(staff),
         )
-    text = f"✅ Registrato: <b>{escape(player.full_name)}</b>, nato il {fmt_date(birthdate)}."
+    await query.answer()
+    role = "staff" if player.staff else "giocatore"
+    text = (
+        f"✅ Registrato: <b>{escape(player.full_name)}</b> ({role}), nato il {fmt_date(birthdate)}."
+    )
     if await _approve(context, user.id):
         text += "\nRichiesta di accesso al gruppo approvata: benvenuto in squadra!"
-    await message.reply_text(text)
+    await query.edit_message_text(text)
     return ConversationHandler.END
 
 
@@ -189,16 +222,41 @@ async def player_chosen(update: Update, context: Ctx) -> int:
     if player is None:
         await query.edit_message_text("Giocatore non trovato.")
         return ConversationHandler.END
+    await _show_player(query, player)
+    return EDIT_PICK
+
+
+async def _show_player(query: CallbackQuery, player: Player) -> None:
     birth = fmt_date(player.birthdate) if player.birthdate else "—"
     buttons = [
-        [InlineKeyboardButton(label.split(" (")[0], callback_data=f"rf:{player_id}:{key}")]
+        [InlineKeyboardButton(label.split(" (")[0], callback_data=f"rf:{player.id}:{key}")]
         for key, label in FIELD_LABELS.items()
     ]
+    staff = "sì" if player.staff else "no"
+    buttons.append([InlineKeyboardButton(f"Staff: {staff} 🔁", callback_data=f"rt:{player.id}")])
     await query.edit_message_text(
         f"<b>{escape(player.full_name)}</b>\nNascita: {birth}\n"
-        f"Registrato: {'sì' if player.registered else 'no'}\n\nCosa vuoi modificare?",
+        f"Registrato: {'sì' if player.registered else 'no'}\nStaff: {staff}\n\n"
+        "Cosa vuoi modificare?",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
+
+
+async def staff_toggled(update: Update, context: Ctx) -> int:
+    query = update.callback_query
+    assert query is not None
+    if not await require_private_admin(update, context):
+        return ConversationHandler.END
+    (player_id,) = callback_ints(query.data)
+    async with app_ctx(context).db.begin() as session:
+        player = await session.get(Player, player_id)
+        if player is not None:
+            player.staff = not player.staff
+    await query.answer()
+    if player is None:
+        await query.edit_message_text("Giocatore non trovato.")
+        return ConversationHandler.END
+    await _show_player(query, player)
     return EDIT_PICK
 
 
@@ -244,6 +302,10 @@ def register(app: App) -> None:
                 FIRST: [MessageHandler(text, got_first)],
                 LAST: [MessageHandler(text, got_last)],
                 BIRTH: [MessageHandler(text, got_birth)],
+                STAFF: [
+                    CallbackQueryHandler(staff_chosen, pattern=r"^rs:[01]$"),
+                    MessageHandler(text, staff_text),
+                ],
             },
             fallbacks=[CommandHandler("annulla", cancel)],
             name="registration",
@@ -262,6 +324,7 @@ def register(app: App) -> None:
                 EDIT_PICK: [
                     CallbackQueryHandler(player_chosen, pattern=r"^rp:\d+$"),
                     CallbackQueryHandler(field_chosen, pattern=r"^rf:\d+:(first|last|birth)$"),
+                    CallbackQueryHandler(staff_toggled, pattern=r"^rt:\d+$"),
                 ],
                 EDIT_VALUE: [MessageHandler(text, value_given)],
             },

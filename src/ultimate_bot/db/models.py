@@ -35,6 +35,8 @@ class Player(Base):
     last_name: Mapped[str] = mapped_column(String(50), default="")
     birthdate: Mapped[date | None] = mapped_column(Date, nullable=True)
     registered: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Coach and staff vote in polls but stay out of attendance stats.
+    staff: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # First day the bot knew this player; stats percentages start here.
     joined_on: Mapped[date] = mapped_column(Date)
 

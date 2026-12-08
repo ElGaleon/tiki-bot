@@ -12,11 +12,12 @@ from ultimate_bot.config import DatabaseSettings
 from ultimate_bot.core.timeutil import fmt_date, month_bounds, today
 from ultimate_bot.dashboard import data
 from ultimate_bot.db.base import create_engine, create_sessionmaker
-from ultimate_bot.db.models import Player
+from ultimate_bot.db.models import Player, Season
 from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.schedule import service as schedule
 from ultimate_bot.features.stats import service as stats
 
+OUT_OF_SEASON = "Periodo fuori stagione: nessuna presenza da contare."
 SERIES_COLOR = "#2a78d6"  # slot 1 of the validated reference palette
 
 
@@ -60,14 +61,24 @@ def _month() -> data.Month:
     return m
 
 
-def _sheet(m: data.Month) -> stats.AttendanceSheet:
-    return query(lambda s: stats.attendance_sheet(s, m.first, m.end, today()))
+def _sheet(m: data.Month) -> stats.AttendanceSheet | None:
+    """The month's sheet, limited to the season; None (and a note) when outside it."""
+    period = schedule.counting_period(query(schedule.get_season), m.first, m.end)
+    if period is None:
+        st.info(OUT_OF_SEASON)
+        return None
+    start, end = period
+    if (start, end) != (m.first, m.end):
+        st.caption(f"Stagione: {fmt_date(start)} – {fmt_date(end)}")
+    return query(lambda s: stats.attendance_sheet(s, start, end, today()))
 
 
 def field_page() -> None:
     st.title("🥏 Presenze campo")
     m = _month()
     sheet = _sheet(m)
+    if sheet is None:
+        return
     if not sheet.players or not sheet.trainings:
         st.info("Nessun allenamento nel mese.")
         return
@@ -79,6 +90,8 @@ def gym_page() -> None:
     st.title("🏋️ Presenze palestra")
     m = _month()
     sheet = _sheet(m)
+    if sheet is None:
+        return
     if not sheet.players:
         st.info("Nessun giocatore registrato.")
         return
@@ -89,7 +102,9 @@ def gym_page() -> None:
 # --- statistics ---------------------------------------------------------------------------
 
 
-def _period(season_shortcuts: dict[str, tuple[date, date]], key: str) -> tuple[date, date] | None:
+def _period(season: Season | None, key: str) -> tuple[date, date] | None:
+    """Chosen period limited to the season, where attendance counts."""
+    season_shortcuts = data.shortcuts(today(), season)
     options = [*season_shortcuts, data.CUSTOM]
     choice = st.segmented_control("Periodo", options, default=options[0], key=f"{key}_period")
     if choice in season_shortcuts:
@@ -106,6 +121,11 @@ def _period(season_shortcuts: dict[str, tuple[date, date]], key: str) -> tuple[d
     if error := data.period_error(start, end):
         st.error(error)
         return None
+    counted = schedule.counting_period(season, start, end)
+    if counted is None:
+        st.info(OUT_OF_SEASON)
+        return None
+    start, end = counted
     st.caption(f"{fmt_date(start)} – {fmt_date(end)}")
     return start, end
 
@@ -143,9 +163,9 @@ def _charts(field: list[tuple[date, int]], gym_weeks: list[tuple[date, int]]) ->
 def statistics_page() -> None:
     st.title("📊 Statistiche")
     now = today()
-    everyone = query(roster.list_players)
+    everyone = query(roster.athletes)
     season = query(schedule.get_season)
-    period = _period(data.shortcuts(now, season), "stats")
+    period = _period(season, "stats")
     chosen: list[Player] = st.multiselect(
         "Giocatori",
         everyone,
@@ -181,13 +201,13 @@ def statistics_page() -> None:
 
 def player_page() -> None:
     st.title("👤 Giocatore")
-    everyone = query(roster.list_players)
+    everyone = query(roster.athletes)
     if not everyone:
         st.info("Nessun giocatore registrato.")
         return
     player = st.selectbox("Giocatore", everyone, format_func=lambda p: p.full_name)
     season = query(schedule.get_season)
-    period = _period(data.shortcuts(today(), season), "player")
+    period = _period(season, "player")
     if player is None or period is None:
         return
     start, end = period

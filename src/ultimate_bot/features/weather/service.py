@@ -2,15 +2,17 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time
 
 import httpx
 
-from ultimate_bot.config import WEATHER_TIMEOUT_SECONDS
+from ultimate_bot.config import TZ, WEATHER_TIMEOUT_SECONDS
 
 log = logging.getLogger(__name__)
 
 URL = "https://api.open-meteo.com/v1/forecast"
+NO_COORDS = "🌡️ previsione non disponibile: luogo senza posizione"
+UNAVAILABLE = "🌡️ previsione non disponibile"
 
 
 @dataclass(frozen=True)
@@ -70,3 +72,13 @@ async def fetch_forecast(
     except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError):
         log.warning("Weather forecast unavailable", exc_info=True)
         return None
+
+
+async def forecast_text(
+    client: httpx.AsyncClient, day: date, start: time, lat: float | None, lon: float | None
+) -> str:
+    """Weather line for a training: the forecast at its start hour, or why there is none."""
+    if lat is None or lon is None:
+        return NO_COORDS
+    forecast = await fetch_forecast(client, lat, lon, datetime.combine(day, start, tzinfo=TZ))
+    return forecast.describe() if forecast is not None else UNAVAILABLE

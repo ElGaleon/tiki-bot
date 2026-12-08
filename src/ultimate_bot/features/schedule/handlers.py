@@ -17,21 +17,22 @@ from telegram.ext import (
 from ultimate_bot.config import CONVERSATION_TIMEOUT_SECONDS
 from ultimate_bot.core.admin import require_private_admin
 from ultimate_bot.core.keyboards import callback_ints, grid
-from ultimate_bot.core.places import place_link
 from ultimate_bot.core.timeutil import (
     WEEKDAYS_IT,
     fmt_date,
     fmt_time_range,
     now,
-    parse_date,
+    parse_day,
     today,
 )
+from ultimate_bot.core.training_text import training_lines
 from ultimate_bot.core.types import App, AppContext, Ctx, app_ctx
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.carpool import jobs as carpool
 from ultimate_bot.features.field_attendance import jobs as field_jobs
 from ultimate_bot.features.schedule import service
 from ultimate_bot.features.topics import service as topics
+from ultimate_bot.features.weather.service import forecast_text
 
 log = logging.getLogger(__name__)
 
@@ -299,11 +300,12 @@ async def _save_session_edit(
     assert update.effective_message is not None
     await update.effective_message.reply_text(f"✅ Modificato: {escape(_label(training))}")
     if training.poll_id is not None and not training.poll_closed:
-        text = f"⚠️ <b>Variazione</b>: {escape(_label(training))}"
+        day = f"{WEEKDAYS_IT[training.date.weekday()]} {fmt_date(training.date)}"
         # New place or hour means a new forecast; the 07:00 one no longer applies.
-        if weather := await field_jobs.forecast_line(ctx, training):
-            text += f"\n{weather}"
-        await _notify_campo(ctx, context, text)
+        lines = await field_jobs.info_lines(ctx, training)
+        await _notify_campo(
+            ctx, context, "\n".join([f"⚠️ <b>Variazione allenamento {day}</b>", *lines])
+        )
     await carpool.on_created_or_edited(ctx, context.bot, carpool.job_queue(context), session_id)
 
 
@@ -350,6 +352,11 @@ async def cancel_confirmed(update: Update, context: Ctx) -> int:
 # --- /stagione ------------------------------------------------------------------
 
 
+SEASON_USAGE = (
+    "Uso: /stagione INIZIO FINE, date GG/MM/AAAA o GG/MM/AA (es. /stagione 01/09/2026 30/06/2027)."
+)
+
+
 async def season_command(update: Update, context: Ctx) -> None:
     message = update.effective_message
     if message is None or not await require_private_admin(update, context):
@@ -360,24 +367,30 @@ async def season_command(update: Update, context: Ctx) -> None:
         async with ctx.db() as db:
             season = await service.get_season(db)
         if season is None:
-            await message.reply_text("Stagione non impostata: le ricorrenze non hanno limiti.")
+            text = "Stagione non impostata: le ricorrenze non hanno limiti."
         else:
-            await message.reply_text(
-                f"📅 Stagione: {fmt_date(season.start_date)} – {fmt_date(season.end_date)}"
-            )
+            text = f"📅 Stagione: {fmt_date(season.start_date)} – {fmt_date(season.end_date)}"
+        await message.reply_text(f"{text}\n{SEASON_USAGE}")
         return
-    dates = [parse_date(a) for a in args]
-    if len(dates) != 2 or dates[0] is None or dates[1] is None:
-        await message.reply_text("Uso: /stagione GG/MM/AAAA GG/MM/AAAA")
+    if len(args) != 2:
+        await message.reply_text(SEASON_USAGE)
         return
+    start, end = parse_day(args[0]), parse_day(args[1])
+    for value, label, arg in ((start, "inizio", args[0]), (end, "fine", args[1])):
+        if value is None:
+            await message.reply_text(f"Data di {label} non valida: {escape(arg)}.\n{SEASON_USAGE}")
+            return
+    assert start is not None and end is not None
     try:
         async with ctx.db.begin() as db:
-            season = await service.set_season(db, dates[0], dates[1], today())
+            season = await service.set_season(db, start, end, today())
     except service.ScheduleError as err:
         await message.reply_text(f"{err}")
         return
+    first, last = fmt_date(season.start_date), fmt_date(season.end_date)
     await message.reply_text(
-        f"✅ Stagione impostata: {fmt_date(season.start_date)} – {fmt_date(season.end_date)}.\n"
+        f"✅ Stagione impostata: {first} – {last}.\n"
+        f"Le presenze si contano dal {first} al {last}. "
         "Gli allenamenti ricorrenti fuori da queste date non vengono pianificati."
     )
 
@@ -385,16 +398,23 @@ async def season_command(update: Update, context: Ctx) -> None:
 # --- /allenamento ------------------------------------------------------------------
 
 
-def format_lookup(day: date, planned: list[service.Planned]) -> str:
+async def trainings_text(
+    ctx: AppContext, day: date, planned: list[service.Planned], heading: str
+) -> str:
+    """`heading` + one block per training in the shared layout; also used by /meteo."""
     title = f"{WEEKDAYS_IT[day.weekday()]} {fmt_date(day)}"
     if not planned:
         return f"🥏 Nessun allenamento {title}."
-    lines = [f"🥏 <b>Allenamento {title}</b>"]
+    blocks = [f"{heading} {title}</b>"]
     for p in planned:
-        place = place_link(p.location_name, p.lat, p.lon)
-        line = f"🕗 {fmt_time_range(p.start_time, p.end_time)} · 📍 {place}"
-        lines.append(f"<s>{line}</s> ❌ annullato" if p.cancelled else line)
-    return "\n".join(lines)
+        weather = (
+            "" if p.cancelled else await forecast_text(ctx.http, day, p.start_time, p.lat, p.lon)
+        )
+        lines = training_lines(
+            p.start_time, p.end_time, p.location_name, p.lat, p.lon, weather, p.cancelled
+        )
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
 
 
 async def lookup_command(update: Update, context: Ctx) -> None:
@@ -408,7 +428,8 @@ async def lookup_command(update: Update, context: Ctx) -> None:
         return
     async with app_ctx(context).db() as db:
         planned = await service.trainings_on(db, day, today())
-    await message.reply_text(format_lookup(day, planned), disable_web_page_preview=True)
+    text = await trainings_text(app_ctx(context), day, planned, "🥏 <b>Allenamento")
+    await message.reply_text(text, disable_web_page_preview=True)
 
 
 async def abort(update: Update, context: Ctx) -> int:

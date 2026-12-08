@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.core.timeutil import utcnow_naive
 from ultimate_bot.db.models import (
+    BY_SURNAME,
     SESSION_SCHEDULED,
     SOURCE_ADMIN,
     SOURCE_POLL,
@@ -81,7 +82,7 @@ async def non_voters(session: AsyncSession, session_id: int) -> list[Player]:
     result = await session.execute(
         select(Player)
         .where(Player.registered.is_(True), Player.staff.is_(False), Player.id.not_in(answered))
-        .order_by(Player.first_name)
+        .order_by(*BY_SURNAME)
     )
     return list(result.scalars())
 
@@ -111,7 +112,7 @@ async def poll_results(
         select(Player, FieldAttendance.present)
         .join(FieldAttendance, FieldAttendance.player_id == Player.id)
         .where(FieldAttendance.session_id == session_id)
-        .order_by(Player.first_name, Player.last_name)
+        .order_by(*BY_SURNAME)
     )
     answers = rows.all()
     present = [p for p, is_present in answers if is_present]

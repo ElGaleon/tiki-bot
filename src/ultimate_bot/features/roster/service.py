@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.core.timeutil import age_on, parse_date
-from ultimate_bot.db.models import Player
+from ultimate_bot.db.models import BY_SURNAME, Player
 
 NAME_MAX = 50
 MIN_AGE = 5
@@ -81,21 +81,21 @@ async def register(
 
 
 async def list_players(session: AsyncSession) -> list[Player]:
-    result = await session.execute(select(Player).order_by(Player.first_name, Player.last_name))
+    result = await session.execute(select(Player).order_by(*BY_SURNAME))
     return list(result.scalars())
 
 
 async def athletes(session: AsyncSession) -> list[Player]:
     """Players counted in attendance stats: everyone but the staff."""
     result = await session.execute(
-        select(Player).where(Player.staff.is_(False)).order_by(Player.first_name, Player.last_name)
+        select(Player).where(Player.staff.is_(False)).order_by(*BY_SURNAME)
     )
     return list(result.scalars())
 
 
 async def registered_players(session: AsyncSession) -> list[Player]:
     result = await session.execute(
-        select(Player).where(Player.registered.is_(True)).order_by(Player.first_name)
+        select(Player).where(Player.registered.is_(True)).order_by(*BY_SURNAME)
     )
     return list(result.scalars())
 

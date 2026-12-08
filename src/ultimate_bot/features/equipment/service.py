@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.config import EQUIPMENT_DUTY_COUNT, EQUIPMENT_WINDOW_DAYS
-from ultimate_bot.db.models import SESSION_SCHEDULED, EquipmentDuty, Player
+from ultimate_bot.db.models import BY_SURNAME, SESSION_SCHEDULED, EquipmentDuty, Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.field_attendance import service as attendance
 from ultimate_bot.features.stats import service as stats
@@ -66,6 +66,6 @@ async def assign(
     session.add_all(EquipmentDuty(session_id=training.id, player_id=p) for p in chosen)
     await session.flush()
     players = await session.execute(
-        select(Player).where(Player.id.in_(chosen)).order_by(Player.first_name)
+        select(Player).where(Player.id.in_(chosen)).order_by(*BY_SURNAME)
     )
     return list(players.scalars())

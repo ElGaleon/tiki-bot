@@ -92,6 +92,12 @@ class FakeBot:
     async def stop_poll(self, chat_id: int, message_id: int) -> None:
         self.stopped.append(message_id)
 
+    async def pin_chat_message(self, chat_id: int, message_id: int, **kw: Any) -> None:
+        pass
+
+    async def unpin_chat_message(self, chat_id: int, message_id: int) -> None:
+        pass
+
 
 async def _ctx() -> tuple[AppContext, async_sessionmaker[AsyncSession]]:
     engine = create_engine("sqlite+aiosqlite:///:memory:")

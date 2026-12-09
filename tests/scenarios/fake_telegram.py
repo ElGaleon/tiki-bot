@@ -57,6 +57,7 @@ class FakeTelegram(BaseRequest):
         self.admins: list[dict[str, Any]] = []
         self.join_requests: set[int] = set()  # user ids waiting for approval
         self.approved: list[int] = []
+        self.pinned: set[tuple[int, int]] = set()  # (chat_id, message_id)
         self.files: dict[str, bytes] = {}  # file_id -> content, served by getFile + download
         self.calls: list[Call] = []
         # PTB wraps request errors (and the bot may catch them): the fixture checks this list.
@@ -230,6 +231,14 @@ class FakeTelegram(BaseRequest):
         m.poll["is_closed"] = True
         m.reply_markup = None
         return m.poll
+
+    def _api_pinChatMessage(self, params: dict[str, Any]) -> bool:
+        self.pinned.add((int(params["chat_id"]), self._get(params).message_id))
+        return True
+
+    def _api_unpinChatMessage(self, params: dict[str, Any]) -> bool:
+        self.pinned.discard((int(params["chat_id"]), int(params["message_id"])))
+        return True
 
     def _api_getFile(self, params: dict[str, Any]) -> dict[str, Any]:
         file_id = str(params["file_id"])

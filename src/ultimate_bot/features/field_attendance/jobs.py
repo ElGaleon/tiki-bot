@@ -100,6 +100,10 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
         assert training is not None
         training.poll_id = poll_message.poll.id
         training.poll_message_id = poll_message.message_id
+    try:  # pinned in its topic until close_poll; a missing permission must not break the poll
+        await bot.pin_chat_message(ctx.group_id, poll_message.message_id, disable_notification=True)
+    except TelegramError:
+        log.warning("Cannot pin poll of session %s", session_id, exc_info=True)
     return True
 
 
@@ -118,6 +122,10 @@ async def close_poll(ctx: AppContext, bot: Bot, session_id: int) -> None:
             await bot.stop_poll(ctx.group_id, message_id)
         except BadRequest as err:  # already closed or message deleted
             log.info("stop_poll for session %s: %s", session_id, err)
+        try:
+            await bot.unpin_chat_message(ctx.group_id, message_id)
+        except TelegramError as err:  # never pinned, already unpinned or message deleted
+            log.info("unpin poll for session %s: %s", session_id, err)
     if target is not None:
         try:
             await bot.send_message(

@@ -16,7 +16,17 @@ from tests.scenarios.coverage import covers
 from tests.scenarios.world import LUCA, MARIO, STRANGER, User, World
 from ultimate_bot.dashboard import data, views
 from ultimate_bot.dashboard.__main__ import APP
-from ultimate_bot.db.models import Player, TrainingSession
+from ultimate_bot.db.models import (
+    LINE_OFFENSE,
+    MATCH_TOURNAMENT,
+    MATCH_TRAINING,
+    Match,
+    MatchPoint,
+    Player,
+    PointEvent,
+    PointPlayer,
+    TrainingSession,
+)
 from ultimate_bot.features.schedule import service as schedule
 
 CAP = "stats-site"
@@ -178,7 +188,8 @@ async def test_every_page_renders(dashboard_db: World, page: str) -> None:
     app = site()
     app.sidebar.radio[0].set_value(page).run()
     assert not app.exception, app.exception
-    assert len(app.metric) == 3
+    if page != views.MATCHES:  # match stats have no attendance metrics
+        assert len(app.metric) == 3
 
 
 EVENTS = "Eventi contati"
@@ -314,3 +325,66 @@ def test_site_lists_players_by_surname() -> None:
     )
     assert data.summary_table(frame)["Giocatore"].tolist() == ["Alfa Zeno", "Zeta Anna"]
     assert data.year_matrix(frame, frame)["Giocatore"].tolist() == ["Alfa Zeno", "Zeta Anna"]
+
+
+GAME = "match-stats"
+MATCHES_PAGE = "Pagina Partite sul sito"
+
+
+async def add_game(
+    world: World, kind: str, day: date, points: list[list[tuple[User, str]]], **fields: object
+) -> None:
+    async with world.db.begin() as db:
+        match = Match(kind=kind, date=day, finished=True, **fields)
+        db.add(match)
+        await db.flush()
+        for number, events in enumerate(points, start=1):
+            point = MatchPoint(match_id=match.id, number=number, line=LINE_OFFENSE)
+            db.add(point)
+            await db.flush()
+            for user, code in events:
+                pid = await player_id(world, user)
+                db.add(PointEvent(point_id=point.id, player_id=pid, code=code))
+            for user in {user for user, _ in events}:
+                db.add(PointPlayer(point_id=point.id, player_id=await player_id(world, user)))
+
+
+async def games(world: World) -> AppTest:
+    await two_weeks(world)
+    await add_game(
+        world,
+        MATCH_TOURNAMENT,
+        NOV_26,
+        [[(MARIO, "M"), (LUCA, "A")], [(LUCA, "E")]],
+        tournament="SerieA",
+        opponent="Padova",
+    )
+    await add_game(world, MATCH_TRAINING, DEC_3, [[(LUCA, "D"), (LUCA, "M")]])
+    app = site()
+    app.sidebar.radio[0].set_value(views.MATCHES).run()
+    return app
+
+
+@covers(GAME, MATCHES_PAGE, "Classifica dei tornei")
+async def test_matches_leaderboard_by_kind(dashboard_db: World) -> None:
+    app = await games(dashboard_db)
+    board = app.dataframe[0].value
+    assert board["Giocatore"].tolist() == ["Bianchi Luca", "Rossi Mario"]  # +2 then +1
+    app.sidebar.multiselect[1].set_value([MATCH_TOURNAMENT]).run()
+    board = app.dataframe[0].value
+    rows = board[["Giocatore", "Partite", "+", "-", "+/-"]].values.tolist()
+    assert rows == [["Rossi Mario", 1, 1, 0, 1], ["Bianchi Luca", 1, 1, -2, -1]]
+
+
+@covers(GAME, MATCHES_PAGE, "Dettaglio partita")
+async def test_match_detail(dashboard_db: World) -> None:
+    app = await games(dashboard_db)
+    picker = app.selectbox[0]
+    tournament = next(o for o in picker.options if "Padova" in o)
+    assert tournament == "26/11/2026 · Torneo – SerieA – Padova · 1–1"
+    picker.set_value(next(k for k in picker.options if k == tournament)).run()
+    assert not app.exception, app.exception
+    grid = app.dataframe[1].value
+    assert grid.values.tolist() == [["Bianchi Luca", "A", "E"], ["Rossi Mario", "M", ""]]
+    points = app.dataframe[2].value
+    assert points["Segnato"].tolist() == [True, False]

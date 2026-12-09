@@ -1,4 +1,4 @@
-"""Streamlit page: sidebar filters and the Statistiche, Anno and Giocatore views.
+"""Streamlit page: sidebar filters and the Statistiche, Anno, Giocatore and Partite views.
 
 Data comes from the async services; every table is built by `data.py`.
 """
@@ -18,12 +18,13 @@ from ultimate_bot.config import DatabaseSettings
 from ultimate_bot.core.timeutil import fmt_date, today
 from ultimate_bot.dashboard import data
 from ultimate_bot.db.base import create_engine, create_sessionmaker
-from ultimate_bot.db.models import Season
+from ultimate_bot.db.models import Match, Season
+from ultimate_bot.features.matches import service as matches
 from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.schedule import service as schedule
 
-STATS, YEAR, PLAYER = "Statistiche", "Anno", "Giocatore"
-PAGES = [STATS, YEAR, PLAYER]  # the first one is what /sito opens
+STATS, YEAR, PLAYER, MATCHES = "Statistiche", "Anno", "Giocatore", "Partite"
+PAGES = [STATS, YEAR, PLAYER, MATCHES]  # the first one is what /sito opens
 OUT_OF_SEASON = "Periodo fuori stagione: nessuna presenza da contare."
 PRESENT_COLOR, ABSENT_COLOR = "#2a78d6", "#a3a3a3"
 
@@ -80,8 +81,9 @@ def metrics(frame: pd.DataFrame) -> None:
 # --- sidebar --------------------------------------------------------------------------------
 
 
-def chosen_period(season: Season | None) -> tuple[date, date] | None:
-    """Sidebar period of the Statistiche page, limited to the season; None (and a note) if empty."""
+def chosen_period(season: Season | None, season_only: bool = True) -> tuple[date, date] | None:
+    """Sidebar period, limited to the season unless `season_only` is False (match stats
+    predate the bot); None (and a note) if empty."""
     now = today()
     with st.sidebar:
         mode = st.radio("Periodo", data.PERIODS)
@@ -100,6 +102,8 @@ def chosen_period(season: Season | None) -> tuple[date, date] | None:
     if error := data.period_error(start, end):
         st.error(error)
         return None
+    if not season_only:
+        return start, end
     counted = schedule.counting_period(season, start, end)
     if counted is None:
         st.info(OUT_OF_SEASON)
@@ -242,6 +246,50 @@ def player_view(frame: pd.DataFrame) -> None:
     )
 
 
+async def _matches_with_scores(
+    session: AsyncSession, start: date, end: date, kinds: list[str]
+) -> list[tuple[Match, tuple[int, int]]]:
+    found = await matches.matches_between(session, start, end, kinds)
+    return [(m, await matches.match_score(session, m)) for m in found]
+
+
+def matches_view(season: Season | None, ids: list[int], names: dict[int, str]) -> None:
+    with st.sidebar:
+        kinds = st.multiselect(
+            "Tipo partita",
+            matches.KINDS,
+            default=matches.KINDS,
+            format_func=matches.KIND_LABELS.__getitem__,
+        )
+    period = chosen_period(season, season_only=False)
+    if period is None:
+        return
+    start, end = period
+    st.caption(f"{fmt_date(start)} – {fmt_date(end)}")
+    stats = query(lambda s: matches.player_game_stats(s, start, end, kinds))
+    table = data.game_table(stats, ids)
+    if table.empty:
+        st.warning("Nessuna partita con questi filtri.")
+        return
+    st.subheader("Classifica")
+    st.dataframe(table, hide_index=True, width="stretch")
+
+    st.subheader("Partita")
+    found = query(lambda s: _matches_with_scores(s, start, end, kinds))
+    labels = {m.id: data.match_label(m, score) for m, score in found}
+    chosen = st.selectbox("Partita", list(labels), format_func=labels.__getitem__)
+    if chosen is None:
+        return
+    points = query(lambda s: matches.match_points(s, chosen))
+    st.dataframe(data.match_grid(points, names), hide_index=True, width="stretch")
+    st.dataframe(
+        data.point_table(points, names),
+        hide_index=True,
+        width="stretch",
+        column_config={"Segnato": st.column_config.CheckboxColumn("Segnato")},
+    )
+
+
 def main() -> None:
     st.title("Statistiche presenze")
     season = query(schedule.get_season)
@@ -252,6 +300,10 @@ def main() -> None:
         ids = st.multiselect(
             "Persone", list(names), default=list(names), format_func=lambda pid: names[pid]
         )
+    if page == MATCHES:
+        matches_view(season, ids, names)
+        return
+    with st.sidebar:
         kinds = st.multiselect("Tipo evento", data.KINDS, default=data.KINDS)
     period = chosen_period(season) if page == STATS else schedule.season_period(season, today())
     if period is None:

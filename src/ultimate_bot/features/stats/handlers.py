@@ -12,6 +12,7 @@ from ultimate_bot.config import MONTHLY_SUMMARY_AT
 from ultimate_bot.core.mention import mention_player
 from ultimate_bot.core.timeutil import MONTHS_IT, month_bounds, parse_day, previous_month, today
 from ultimate_bot.core.types import App, Ctx, app_ctx
+from ultimate_bot.features.matches import service as matches
 from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.schedule import service as schedule
 from ultimate_bot.features.stats import service
@@ -70,8 +71,12 @@ async def my_stats(update: Update, context: Ctx) -> None:
         stats = (
             await service.player_stats(db, player, start, end, today()) if start <= end else None
         )
+        game = await matches.player_game_stats_of(db, player, start, end) if stats else None
+    if stats is None:
+        await message.reply_text(OUT_OF_SEASON)
+        return
     await message.reply_text(
-        service.format_player_report(stats, start, end) if stats else OUT_OF_SEASON
+        f"{service.format_player_report(stats, start, end)}\n{matches.format_game_line(game)}"
     )
 
 

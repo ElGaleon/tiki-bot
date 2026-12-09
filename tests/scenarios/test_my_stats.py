@@ -4,6 +4,7 @@ from datetime import date
 
 from tests.scenarios.coverage import covers
 from tests.scenarios.world import ADMIN, GIULIA, LUCA, MARIO, STRANGER, World
+from ultimate_bot.db.models import MATCH_TRAINING, Match, MatchPoint, PointEvent
 from ultimate_bot.features.schedule import service as schedule
 
 STATS = "attendance-stats"
@@ -73,3 +74,33 @@ async def test_my_stats_staff(world: World) -> None:
     await world.register(GIULIA, staff=True)
     await world.say(GIULIA, "/mie_stats")
     assert "staff" in world.last_private(GIULIA).text.lower()
+
+
+GAME = "Statistiche di gioco in /mie_stats"
+
+
+@covers("match-stats", GAME, "Giocatore con partite")
+async def test_my_stats_with_games(world: World) -> None:
+    await _november(world)
+    async with world.db.begin() as db:
+        mario = await world.player(MARIO)
+        assert mario is not None
+        for day, codes in ((5, ["M", "A"]), (12, ["D", "E"]), (19, ["M"])):
+            match = Match(kind=MATCH_TRAINING, date=date(2026, 11, day), finished=True)
+            db.add(match)
+            await db.flush()
+            point = MatchPoint(match_id=match.id, number=1)
+            db.add(point)
+            await db.flush()
+            db.add_all(PointEvent(point_id=point.id, player_id=mario.id, code=c) for c in codes)
+    await world.say(MARIO, "/mie_stats")
+    reply = world.last_private(MARIO).text
+    assert "3 partite – 2 mete, 1 assist, 1 difese" in reply
+    assert "+/-: +3 (1,0 a partita)" in reply
+
+
+@covers("match-stats", GAME, "Giocatore senza partite")
+async def test_my_stats_without_games(world: World) -> None:
+    await _november(world)
+    await world.say(MARIO, "/mie_stats")
+    assert "nessuna statistica di gioco" in world.last_private(MARIO).text

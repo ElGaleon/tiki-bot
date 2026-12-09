@@ -23,6 +23,7 @@ from ultimate_bot.features.equipment import handlers as equipment
 from ultimate_bot.features.field_attendance import handlers as field_attendance
 from ultimate_bot.features.gym import handlers as gym
 from ultimate_bot.features.gym_plan import handlers as gym_plan
+from ultimate_bot.features.matches import handlers as matches
 from ultimate_bot.features.pastry import handlers as pastry
 from ultimate_bot.features.roster import handlers as roster
 from ultimate_bot.features.schedule import handlers as schedule
@@ -45,6 +46,7 @@ FEATURES = (
     equipment,
     gym,
     gym_plan,
+    matches,
     stats,
     birthdays,
     pastry,
@@ -74,6 +76,7 @@ PRIVATE_COMMANDS = [
     BotCommand("responsabili", "Coach: ricalcola i responsabili materiale"),
     BotCommand("palestra_correggi", "Coach: correggi check-in palestra"),
     BotCommand("scheda_aggiungi", "Coach: carica la scheda palestra"),
+    BotCommand("importa_partite", "Coach: importa il foglio statistiche di gioco"),
     BotCommand("ricorrenti", "Coach: allenamenti ricorrenti"),
     BotCommand("allenamento_extra", "Coach: crea un allenamento extra"),
     BotCommand("modifica_allenamento", "Coach: cambia orario o luogo"),

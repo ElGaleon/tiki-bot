@@ -26,6 +26,20 @@ ADMIN_CACHE_TTL_SECONDS = 300
 WEATHER_TIMEOUT_SECONDS = 5.0
 CONVERSATION_TIMEOUT_SECONDS = 600
 
+# Game stat codes and their weight in +/-, from the team's stats legend.
+EVENT_WEIGHTS: dict[str, int] = {
+    "M": 1,  # meta
+    "A": 1,  # assist
+    "D": 2,  # difesa
+    "S": 1,  # giocata stella
+    "F": 0,  # pull fuori
+    "ES": -1,  # errore salvato
+    "R": -1,  # drop
+    "E": -2,  # errore
+    "EG": -4,  # errore grave
+}
+MATCH_IMPORT_MAX_BYTES = 10 * 1024 * 1024
+
 
 class DatabaseSettings(BaseSettings):
     """Only what migrations need, so Alembic runs without the bot token."""

@@ -271,13 +271,18 @@ class World:
         await self._process({"message": message})
         return int(message["message_id"])
 
-    async def document(self, user: User, file_name: str, mime_type: str) -> None:
+    async def document(
+        self, user: User, file_name: str, mime_type: str, content: bytes = b""
+    ) -> None:
         """Send a file in private chat; its Telegram file id is `id:<file_name>`."""
+        file_id = f"id:{file_name}"
+        self.tg.files[file_id] = content
         doc = {
-            "file_id": f"id:{file_name}",
+            "file_id": file_id,
             "file_unique_id": file_name,
             "file_name": file_name,
             "mime_type": mime_type,
+            "file_size": len(content),
         }
         await self._process({"message": self._message(user, "private", None, document=doc)})
 

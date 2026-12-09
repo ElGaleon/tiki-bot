@@ -4,10 +4,11 @@ Bot Telegram della squadra di ultimate frisbee. Vive in un gruppo con i topic e 
 
 - presenze in campo con sondaggio per ogni allenamento (apertura alle 16:00 del giorno prima, 13:00 ping a chi non ha votato, 15:00 chiusura e scelta dei 4 responsabili materiale);
 - scheda palestra (PDF o XLSX) caricata dai coach;
-- presenze in palestra da foto (max 1 al giorno, obiettivo 2 a settimana);
+- presenze in palestra da foto (max 1 al giorno, obiettivo 2 a settimana); chi è taggato nella didascalia (`@username` o menzione) riceve anche lui la presenza;
 - classifica, statistiche per periodo e riepilogo mensile con premiazione;
 - auguri di compleanno e lista paste;
-- sito statistiche in sola lettura, con link segreto (`/sito`).
+- sito statistiche in sola lettura, con link segreto (`/sito`);
+- annunci alla squadra nel topic generale (`/annuncio`, solo il creatore del bot).
 
 Le specifiche complete sono in `openspec/`.
 
@@ -31,7 +32,7 @@ git clone <url-del-repo> ultimate-bot && cd ultimate-bot
 ```
 
 ```bash
-cp .env.example .env && nano .env   # BOT_TOKEN e GROUP_CHAT_ID
+cp .env.example .env && nano .env   # BOT_TOKEN, GROUP_CHAT_ID e OWNER_USER_ID (il tuo id, per /annuncio)
 ```
 
 ```bash
@@ -50,7 +51,7 @@ All'avvio il container applica le migrazioni (`alembic upgrade head`) e avvia il
 
 ### Sito statistiche (opzionale)
 
-Il servizio `web` è una dashboard Streamlit con tre pagine nella barra laterale: Statistiche (di default), Anno e Giocatore, filtrabili per persone e tipo evento. Ascolta solo su `127.0.0.1:8090` e serve tutto sotto `/s/<STATS_TOKEN>/`: ogni altro percorso risponde 404. HTTPS e dominio li aggiunge il reverse proxy del VPS.
+Il servizio `web` è una dashboard Streamlit con quattro pagine nella barra laterale: Statistiche (di default), Anno e Giocatore, filtrabili per persone e tipo evento, e Partite (classifica `+/-` delle statistiche di gioco e dettaglio punto per punto di ogni partita, filtrabile per tipo partita). Ascolta solo su `127.0.0.1:8090` e serve tutto sotto `/s/<STATS_TOKEN>/`: ogni altro percorso risponde 404. HTTPS e dominio li aggiunge il reverse proxy del VPS.
 
 1. In `.env` imposta `STATS_BASE_URL` (es. `https://statistiche.example.com`) e `STATS_TOKEN`, generato così:
 
@@ -111,6 +112,19 @@ Il link vale per tutta la squadra. Per revocarlo cambia `STATS_TOKEN` e riavvia:
 | privata | `/stagione`, `/ricorrenti`, `/allenamento_extra`, `/modifica_allenamento`, `/annulla_allenamento` | admin |
 | privata | `/presenze`, `/palestra_correggi`, `/scheda_aggiungi`, `/giocatori`, `/registrazioni` | admin |
 | privata | `/paste_aggiungi`, `/paste_fatto` | admin |
+| privata | `/importa_partite` | admin |
+| privata | `/annuncio` (non nel menu) | creatore del bot (`OWNER_USER_ID`) |
+
+Un tag `@username` nella foto della palestra funziona solo se il bot conosce già lo username del compagno (dopo un suo voto, una sua foto o la registrazione); altrimenti il bot lo segnala.
+
+### Statistiche di gioco
+
+Le statistiche di gioco (mete, assist, difese, errori, pull) si importano dal Google Sheet delle statistiche: File → Scarica → Microsoft Excel (.xlsx), poi in privata col bot `/importa_partite` e invia il file (massimo 10 MB). Si può ripetere: ogni foglio sostituisce la partita importata prima dallo stesso foglio.
+
+- `All_<ggmmaa>` diventa un allenamento; `Amichevole_<Avversario>` un'amichevole; ogni altro `<Torneo>_<Avversario>` una partita di torneo. `Legenda`, `Stats` e `Roster` non si importano.
+- Le partite di torneo non hanno la data nel nome: prendono quella dell'allenamento precedente più vicino e il bot le elenca come «data stimata».
+- I nomi del foglio («Cognome Nome», il suffisso «(E)» si ignora) devono corrispondere a giocatori registrati: gli altri vengono elencati con gli eventi saltati.
+- `/mie_stats` mostra anche le statistiche di gioco della stagione; la pagina Partite del sito tutte le statistiche, per qualunque periodo.
 
 Fanno fede le presenze salvate dal bot. Le correzioni dei coach non compaiono nel sondaggio Telegram, ma sono incluse in `/classifica`.
 

@@ -4,7 +4,12 @@ from tests.scenarios.coverage import COVERED, Key, all_scenarios, parse_spec
 from ultimate_bot import config
 
 # Scenarios that cannot be reproduced through the scenario harness, with the reason.
-EXCLUDED: dict[Key, str] = {}
+EXCLUDED: dict[Key, str] = {
+    # Remove when implementing openspec/changes/add-match-scorer-app.
+    key: "add-match-scorer-app not implemented yet"
+    for key in all_scenarios()
+    if key[0] == "match-scoring"
+}
 
 SAMPLE = """# Spec Delta
 

@@ -12,10 +12,11 @@ from datetime import date, timedelta
 import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ultimate_bot.core.timeutil import iso_weeks, week_monday
-from ultimate_bot.db.models import Player
+from ultimate_bot.core.timeutil import fmt_date, iso_weeks, week_monday
+from ultimate_bot.db.models import LINE_DEFENSE, LINE_OFFENSE, Match, Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.gym import service as gym
+from ultimate_bot.features.matches import service as matches
 from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.schedule import service as schedule
 from ultimate_bot.features.stats import service as stats
@@ -228,3 +229,69 @@ def player_events(frame: pd.DataFrame) -> pd.DataFrame:
             "Presente": out["Presente"].to_list(),
         }
     )
+
+
+# --- matches ---------------------------------------------------------------------------------
+
+GAME_COLUMNS = [
+    "Giocatore", "Partite", "Punti", *matches.CODES, "+", "-", "+/-", "+/- a partita", "Pull (s)"
+]  # fmt: skip
+
+
+def game_table(stats: list[matches.GameStats], ids: Collection[int]) -> pd.DataFrame:
+    """One row per player in `ids`, best +/- first (the order `player_game_stats` gives)."""
+    rows = [
+        {
+            "Giocatore": s.player.full_name,
+            "Partite": s.played,
+            "Punti": s.points or None,  # empty when lines were not recorded
+            **{code: s.counts[code] for code in matches.CODES},
+            "+": s.plus,
+            "-": s.minus,
+            "+/-": s.plus_minus,
+            "+/- a partita": round(s.per_match(s.plus_minus), 2),
+            "Pull (s)": None if s.mean_hang_time is None else round(s.mean_hang_time, 2),
+        }
+        for s in stats
+        if s.player.id in ids
+    ]
+    return pd.DataFrame(rows, columns=GAME_COLUMNS)
+
+
+def match_label(match: Match, score: tuple[int, int]) -> str:
+    what = " – ".join(
+        x for x in (matches.KIND_LABELS[match.kind], match.tournament, match.opponent) if x
+    )
+    status = "" if match.finished else " (in corso)"
+    return f"{fmt_date(match.date)} · {what} · {score[0]}–{score[1]}{status}"
+
+
+ON_LINE = "·"  # on the line, no events
+
+
+def match_grid(points: list[matches.PointDetail], names: Mapping[int, str]) -> pd.DataFrame:
+    """Players by points: the codes of each point, "·" when only on the line."""
+    players = {pid for p in points for pid in (*p.on_line, *p.events)}
+    ordered = sorted(players, key=lambda pid: names.get(pid, "").casefold())
+    rows = []
+    for pid in ordered:
+        row: dict[str, object] = {"Giocatore": names.get(pid, "?")}
+        for p in points:
+            codes = p.events.get(pid)
+            row[str(p.number)] = ",".join(codes) if codes else ON_LINE if pid in p.on_line else ""
+        rows.append(row)
+    return pd.DataFrame(rows, columns=["Giocatore", *(str(p.number) for p in points)])
+
+
+def point_table(points: list[matches.PointDetail], names: Mapping[int, str]) -> pd.DataFrame:
+    rows = [
+        {
+            "Punto": p.number,
+            "Linea": {LINE_OFFENSE: "Attacco", LINE_DEFENSE: "Difesa"}.get(p.line or "", ""),
+            "Segnato": p.scored,
+            "Pull": names.get(p.puller_id, "") if p.puller_id else "",
+            "Hang-time (s)": p.hang_time,
+        }
+        for p in points
+    ]
+    return pd.DataFrame(rows, columns=["Punto", "Linea", "Segnato", "Pull", "Hang-time (s)"])

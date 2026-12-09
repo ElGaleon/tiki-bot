@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import unquote
 
 from telegram.request import BaseRequest, RequestData
 
@@ -56,6 +57,7 @@ class FakeTelegram(BaseRequest):
         self.admins: list[dict[str, Any]] = []
         self.join_requests: set[int] = set()  # user ids waiting for approval
         self.approved: list[int] = []
+        self.files: dict[str, bytes] = {}  # file_id -> content, served by getFile + download
         self.calls: list[Call] = []
         # PTB wraps request errors (and the bot may catch them): the fixture checks this list.
         self.unknown: list[Call] = []
@@ -85,6 +87,8 @@ class FakeTelegram(BaseRequest):
         connect_timeout: Any = None,
         pool_timeout: Any = None,
     ) -> tuple[int, bytes]:
+        if "/file/bot" in url:  # file download after getFile; file_path is the file id
+            return 200, self.files[unquote(url.rsplit("/", 1)[-1])]
         api_method = url.rsplit("/", 1)[-1]
         params = _jsonable(request_data.parameters) if request_data else {}
         self.calls.append(Call(api_method, params))
@@ -226,6 +230,10 @@ class FakeTelegram(BaseRequest):
         m.poll["is_closed"] = True
         m.reply_markup = None
         return m.poll
+
+    def _api_getFile(self, params: dict[str, Any]) -> dict[str, Any]:
+        file_id = str(params["file_id"])
+        return {"file_id": file_id, "file_unique_id": file_id, "file_path": file_id}
 
     def _api_answerCallbackQuery(self, params: dict[str, Any]) -> bool:
         return True

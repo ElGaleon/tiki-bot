@@ -33,6 +33,8 @@ class Player(Base):
     telegram_user_id: Mapped[int] = mapped_column(BigInteger, unique=True)
     first_name: Mapped[str] = mapped_column(String(50))
     last_name: Mapped[str] = mapped_column(String(50), default="")
+    # Lowercase Telegram username without "@", to resolve @mentions in gym captions.
+    username: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True, index=True)
     birthdate: Mapped[date | None] = mapped_column(Date, nullable=True)
     registered: Mapped[bool] = mapped_column(Boolean, default=False)
     # Coach and staff vote in polls but stay out of attendance stats.
@@ -218,3 +220,80 @@ class EquipmentDuty(Base):
     player_id: Mapped[int] = mapped_column(
         ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
     )
+
+
+MATCH_TRAINING = "training"
+MATCH_TOURNAMENT = "tournament"
+MATCH_FRIENDLY = "friendly"
+LINE_OFFENSE = "O"
+LINE_DEFENSE = "D"
+
+
+class Match(Base):
+    """A training scrimmage, tournament game or friendly, recorded point by point."""
+
+    __tablename__ = "matches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    date: Mapped[date] = mapped_column(Date, index=True)
+    tournament: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    opponent: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    finished: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Sheet name for matches imported from the spreadsheet: a re-import replaces the row.
+    source_key: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class MatchPlayer(Base):
+    """A player present at a match: the denominator of per-match averages."""
+
+    __tablename__ = "match_players"
+
+    match_id: Mapped[int] = mapped_column(
+        ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class MatchPoint(Base):
+    __tablename__ = "match_points"
+    __table_args__ = (UniqueConstraint("match_id", "number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)  # from 1
+    # None when unknown, as in trainings imported from the spreadsheet.
+    line: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    puller_id: Mapped[int | None] = mapped_column(
+        ForeignKey("players.id", ondelete="SET NULL"), nullable=True
+    )
+    hang_time: Mapped[float | None] = mapped_column(Float, nullable=True)  # seconds
+
+
+class PointPlayer(Base):
+    """A player on the line for a point."""
+
+    __tablename__ = "point_players"
+
+    point_id: Mapped[int] = mapped_column(
+        ForeignKey("match_points.id", ondelete="CASCADE"), primary_key=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class PointEvent(Base):
+    """One stat code for a player in a point; own id because codes repeat (D,S,S)."""
+
+    __tablename__ = "point_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    point_id: Mapped[int] = mapped_column(
+        ForeignKey("match_points.id", ondelete="CASCADE"), index=True
+    )
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(2))

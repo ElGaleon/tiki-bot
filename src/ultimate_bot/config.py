@@ -26,6 +26,20 @@ ADMIN_CACHE_TTL_SECONDS = 300
 WEATHER_TIMEOUT_SECONDS = 5.0
 CONVERSATION_TIMEOUT_SECONDS = 600
 
+# Game stat codes and their weight in +/-, from the team's stats legend.
+EVENT_WEIGHTS: dict[str, int] = {
+    "M": 1,  # meta
+    "A": 1,  # assist
+    "D": 2,  # difesa
+    "S": 1,  # giocata stella
+    "F": 0,  # pull fuori
+    "ES": -1,  # errore salvato
+    "R": -1,  # drop
+    "E": -2,  # errore
+    "EG": -4,  # errore grave
+}
+MATCH_IMPORT_MAX_BYTES = 10 * 1024 * 1024
+
 
 class DatabaseSettings(BaseSettings):
     """Only what migrations need, so Alembic runs without the bot token."""
@@ -43,6 +57,8 @@ class Settings(DatabaseSettings):
     bot_token: SecretStr
     group_chat_id: int
     log_level: str = "INFO"
+    # Telegram user id of the bot creator, the only one allowed to /annuncio; unset = nobody.
+    owner_user_id: int | None = None
     # Stats site link for /sito; both unset = site not configured.
     stats_base_url: str | None = None
     stats_token: SecretStr | None = None

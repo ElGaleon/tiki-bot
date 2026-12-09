@@ -71,5 +71,5 @@ docker compose logs -f bot               # follow logs
 ## Telegram setup (manual, once)
 
 1. BotFather: create bot, `/setprivacy` -> Disable (needed to see gym photos).
-2. Add the bot to the forum group as admin (manage messages, reactions).
+2. Add the bot to the forum group as admin (manage messages, pin messages, invite users, reactions).
 3. In each topic run `/imposta_topic campo|palestra|generale`.

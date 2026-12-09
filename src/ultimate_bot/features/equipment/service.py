@@ -92,11 +92,22 @@ async def last_held(session: AsyncSession, today: date, days: int = 30) -> Sessi
     return held[-1] if held else None
 
 
+DUTIES = (
+    "Gestire le chiavi del campo",
+    "Chiudere luci e spogliatoi a fine allenamento",
+    "Preoccuparsi che lo spogliatoio vada chiuso",
+    "Raccogliere tutti cinesini e dischi",
+    "Contare i dischi a fine allenamento",
+    "Mettere via la sacca con dentro tutti cinesini e dischi",
+)
+
+
 def duty_text(training: Session, mentions: list[str], updated: bool = False) -> str:
     """Group message listing the duty players (already HTML: mentions are escaped)."""
     title = "Responsabili materiale aggiornati" if updated else "Responsabili materiale"
     when = f"del {fmt_date(training.date)} " if updated else ""
     return (
         f"🎒 <b>{title}</b> per l'allenamento {when}delle {fmt_time(training.start_time)}: "
-        f"{', '.join(mentions)}"
+        f"{', '.join(mentions)}\n\n<b>Compiti responsabili materiale</b>\n"
+        + "\n".join(f"- {duty}" for duty in DUTIES)
     )

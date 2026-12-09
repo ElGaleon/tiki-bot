@@ -17,7 +17,7 @@ Le specifiche complete sono in `openspec/`.
 1. Crea il bot con [@BotFather](https://t.me/BotFather) (`/newbot`) e copia il token.
 2. Su BotFather: `/setprivacy` → scegli il bot → **Disable**. Senza questo passaggio il bot non vede le foto della palestra.
 3. Nel gruppo attiva i **Topic** (Impostazioni gruppo → Topic).
-4. Aggiungi il bot al gruppo e rendilo **amministratore** con i permessi di gestire i messaggi e **invitare utenti**.
+4. Aggiungi il bot al gruppo e rendilo **amministratore** con i permessi di gestire i messaggi, **fissare messaggi** (sondaggio in evidenza) e **invitare utenti**.
 5. Crea il link d'invito con **Richiedi approvazione admin** attivo (Impostazioni gruppo → Inviti) e revoca i link vecchi. Chi lo usa entra solo dopo `/registrami`; i già registrati entrano subito.
 6. Recupera l'id del gruppo (es. `-1001234567890`), per esempio inoltrando un messaggio del gruppo a [@RawDataBot](https://t.me/RawDataBot).
 

@@ -6,6 +6,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: sqlite+aiosqlite:////app/data/bot.db
+    # Match scorer Mini App + API (only when WEBAPP_BASE_URL is set). Localhost: the proxy adds HTTPS.
+    ports:
+      - "127.0.0.1:8091:8091"
     volumes:
       - ./data:/app/data
     logging: &logging

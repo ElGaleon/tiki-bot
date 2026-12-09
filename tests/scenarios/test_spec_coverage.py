@@ -4,11 +4,17 @@ from tests.scenarios.coverage import COVERED, Key, all_scenarios, parse_spec
 from ultimate_bot import config
 
 # Scenarios that cannot be reproduced through the scenario harness, with the reason.
+_MINI_APP_JS = "Mini App client logic (JS): verified in the browser preview, see tasks.md 4.x"
 EXCLUDED: dict[Key, str] = {
-    # Remove when implementing openspec/changes/add-match-scorer-app.
-    key: "add-match-scorer-app not implemented yet"
-    for key in all_scenarios()
-    if key[0] == "match-scoring"
+    (
+        "match-scoring",
+        "Inserimento di un punto",
+        "Linea ripresa dal punto precedente",
+    ): _MINI_APP_JS,
+    ("match-scoring", "Salvataggio senza rete", "Rete assente a bordo campo"): _MINI_APP_JS,
+    ("match-scoring", "Salvataggio senza rete", "Chiusura della Mini App con punti in attesa"): (
+        _MINI_APP_JS
+    ),
 }
 
 SAMPLE = """# Spec Delta

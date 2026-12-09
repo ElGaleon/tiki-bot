@@ -113,6 +113,7 @@ Il link vale per tutta la squadra. Per revocarlo cambia `STATS_TOKEN` e riavvia:
 | privata | `/presenze`, `/palestra_correggi`, `/scheda_aggiungi`, `/giocatori`, `/registrazioni` | admin |
 | privata | `/paste_aggiungi`, `/paste_fatto` | admin |
 | privata | `/importa_partite` | admin |
+| privata | `/partita` | admin |
 | privata | `/annuncio` (non nel menu) | creatore del bot (`OWNER_USER_ID`) |
 
 Un tag `@username` nella foto della palestra funziona solo se il bot conosce già lo username del compagno (dopo un suo voto, una sua foto o la registrazione); altrimenti il bot lo segnala.
@@ -125,6 +126,32 @@ Le statistiche di gioco (mete, assist, difese, errori, pull) si importano dal Go
 - Le partite di torneo non hanno la data nel nome: prendono quella dell'allenamento precedente più vicino e il bot le elenca come «data stimata».
 - I nomi del foglio («Cognome Nome», il suffisso «(E)» si ignora) devono corrispondere a giocatori registrati: gli altri vengono elencati con gli eventi saltati.
 - `/mie_stats` mostra anche le statistiche di gioco della stagione; la pagina Partite del sito tutte le statistiche, per qualunque periodo.
+
+#### Segnare le partite dal telefono (opzionale)
+
+`/partita` (coach e capitani, in privata) apre una Mini App Telegram per segnare una partita punto per punto: presenti, linea, eventi per giocatore, pull e hang-time. Serve a bordo campo e dopo, rivedendo il video. Si procede a passi: tipo di partita, presenti, punti; alla fine «Chiudi partita» mostra il riepilogo con le statistiche per giocatore. Per un allenamento propone come presenti chi era presente al sondaggio del campo di quel giorno e li divide in chiari contro scuri; il punteggio è per squadra.
+
+1. Il bot serve app e API sulla porta `127.0.0.1:8091`. Aggiungi un sottodominio HTTPS al reverse proxy e imposta in `.env` `WEBAPP_BASE_URL` (es. `https://partite.example.com`). Senza `WEBAPP_BASE_URL` il server non parte e `/partita` lo dice.
+
+Caddy:
+
+```
+partite.example.com {
+    reverse_proxy /app* 127.0.0.1:8091
+    reverse_proxy /api/* 127.0.0.1:8091
+}
+```
+
+Nginx:
+
+```
+location /app/ { proxy_pass http://127.0.0.1:8091; proxy_set_header Host $host; }
+location /api/ { proxy_pass http://127.0.0.1:8091; proxy_set_header Host $host; }
+```
+
+2. `docker compose up -d --build`.
+
+Apri l'app prima della partita, con la rete: poi funziona anche offline e invia i punti appena torna la connessione (il contatore in basso mostra quanti sono in attesa). Una sola persona segna ogni partita. Ogni richiesta è firmata da Telegram e il bot ricontrolla che chi la invia sia ancora admin.
 
 Fanno fede le presenze salvate dal bot. Le correzioni dei coach non compaiono nel sondaggio Telegram, ma sono incluse in `/classifica`.
 

@@ -51,6 +51,8 @@ class DatabaseSettings(BaseSettings):
 
 STATS_TOKEN_MIN_LENGTH = 32
 STATS_PORT = 8080  # inside the container; docker-compose maps it to 127.0.0.1 only
+SCORER_PORT = 8091  # match scorer Mini App + API, served by the bot process
+INIT_DATA_MAX_AGE_SECONDS = 24 * 3600  # a long video review fits in one opening
 
 
 class Settings(DatabaseSettings):
@@ -62,6 +64,8 @@ class Settings(DatabaseSettings):
     # Stats site link for /sito; both unset = site not configured.
     stats_base_url: str | None = None
     stats_token: SecretStr | None = None
+    # Public HTTPS base of the match scorer Mini App; unset = /partita disabled, no server.
+    webapp_base_url: str | None = None
 
 
 class WebSettings(DatabaseSettings):

@@ -227,6 +227,9 @@ MATCH_TOURNAMENT = "tournament"
 MATCH_FRIENDLY = "friendly"
 LINE_OFFENSE = "O"
 LINE_DEFENSE = "D"
+# Trainings are scrimmages: light shirts against dark shirts.
+TEAM_LIGHT = "light"
+TEAM_DARK = "dark"
 
 
 class Match(Base):
@@ -242,6 +245,8 @@ class Match(Base):
     finished: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Sheet name for matches imported from the spreadsheet: a re-import replaces the row.
     source_key: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
+    # Uuid from the Mini App: a create retried after a lost response returns the same match.
+    client_id: Mapped[str | None] = mapped_column(String(36), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -256,6 +261,7 @@ class MatchPlayer(Base):
     player_id: Mapped[int] = mapped_column(
         ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
     )
+    team: Mapped[str | None] = mapped_column(String(5), nullable=True)  # trainings only
 
 
 class MatchPoint(Base):

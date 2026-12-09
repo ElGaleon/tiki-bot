@@ -109,7 +109,7 @@ Il link vale per tutta la squadra. Per revocarlo cambia `STATS_TOKEN` e riavvia:
 | privata | `/sito` | giocatori registrati |
 | topic | `/imposta_topic campo\|palestra\|generale\|passaggi` | admin |
 | privata | `/stagione`, `/ricorrenti`, `/allenamento_extra`, `/modifica_allenamento`, `/annulla_allenamento` | admin |
-| privata | `/presenze`, `/palestra_correggi`, `/scheda_aggiungi`, `/giocatori` | admin |
+| privata | `/presenze`, `/palestra_correggi`, `/scheda_aggiungi`, `/giocatori`, `/registrazioni` | admin |
 | privata | `/paste_aggiungi`, `/paste_fatto` | admin |
 
 Fanno fede le presenze salvate dal bot. Le correzioni dei coach non compaiono nel sondaggio Telegram, ma sono incluse in `/classifica`.

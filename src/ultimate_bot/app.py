@@ -78,6 +78,7 @@ PRIVATE_COMMANDS = [
     BotCommand("annulla_allenamento", "Coach: annulla un allenamento"),
     BotCommand("stagione", "Coach: date della stagione"),
     BotCommand("giocatori", "Coach: elenco giocatori"),
+    BotCommand("registrazioni", "Coach: chi ha completato la registrazione"),
     BotCommand("paste_aggiungi", "Coach: aggiungi alla lista paste"),
     BotCommand("paste_fatto", "Coach: segna paste portate"),
 ]

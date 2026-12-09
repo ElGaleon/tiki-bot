@@ -174,6 +174,7 @@ async def staff_chosen(update: Update, context: Ctx) -> int:
             birthdate,
             today(),
             staff=bool(staff),
+            username=user.username,
         )
     await query.answer()
     role = "staff" if player.staff else "giocatore"

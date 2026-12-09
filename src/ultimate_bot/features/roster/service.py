@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.core.timeutil import age_on, parse_date
@@ -40,14 +40,43 @@ async def by_telegram_id(session: AsyncSession, telegram_user_id: int) -> Player
     return result.scalar_one_or_none()
 
 
+async def by_username(session: AsyncSession, username: str) -> Player | None:
+    """Player with this Telegram username (with or without "@", any case)."""
+    result = await session.execute(
+        select(Player).where(Player.username == username.removeprefix("@").lower())
+    )
+    return result.scalar_one_or_none()
+
+
+async def _set_username(session: AsyncSession, player: Player, username: str | None) -> None:
+    value = username.lower() if username else None
+    if player.username == value:
+        return
+    if value is not None:
+        # Telegram usernames move between accounts: the newest owner keeps it.
+        await session.execute(
+            update(Player)
+            .where(Player.username == value, Player.id != player.id)
+            .values(username=None)
+            .execution_options(synchronize_session="fetch")
+        )
+    player.username = value
+    await session.flush()
+
+
 async def get_or_create(
     session: AsyncSession,
     telegram_user_id: int,
     first_name: str,
     last_name: str | None,
     today: date,
+    *,
+    username: str | None,
 ) -> Player:
-    """Known player, or a new unregistered one named after the Telegram account."""
+    """Known player, or a new unregistered one named after the Telegram account.
+
+    Also refreshes the stored username, so later @mentions resolve to this player.
+    """
     player = await by_telegram_id(session, telegram_user_id)
     if player is None:
         player = Player(
@@ -59,6 +88,7 @@ async def get_or_create(
         )
         session.add(player)
         await session.flush()
+    await _set_username(session, player, username)
     return player
 
 
@@ -70,8 +100,12 @@ async def register(
     birthdate: date,
     today: date,
     staff: bool = False,
+    *,
+    username: str | None,
 ) -> Player:
-    player = await get_or_create(session, telegram_user_id, first_name, last_name, today)
+    player = await get_or_create(
+        session, telegram_user_id, first_name, last_name, today, username=username
+    )
     player.staff = staff
     player.first_name = validate_name(first_name)
     player.last_name = validate_name(last_name)

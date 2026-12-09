@@ -27,7 +27,12 @@ async def on_poll_answer(update: Update, context: Ctx) -> None:
         if training is None:
             return
         player = await roster.get_or_create(
-            db, answer.user.id, answer.user.first_name, answer.user.last_name, today()
+            db,
+            answer.user.id,
+            answer.user.first_name,
+            answer.user.last_name,
+            today(),
+            username=answer.user.username,
         )
         accepted = await service.record_poll_answer(db, training, player.id, answer.option_ids)
     # A retracted vote (no options) keeps the player in their car.

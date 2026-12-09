@@ -16,6 +16,7 @@ from ultimate_bot.core import chat_guard
 from ultimate_bot.core.auth import AdminCache
 from ultimate_bot.core.types import APP_KEY, App, AppContext, Ctx
 from ultimate_bot.db.base import create_engine, create_sessionmaker
+from ultimate_bot.features.announcements import handlers as announcements
 from ultimate_bot.features.birthdays import handlers as birthdays
 from ultimate_bot.features.carpool import handlers as carpool
 from ultimate_bot.features.equipment import handlers as equipment
@@ -48,6 +49,7 @@ FEATURES = (
     birthdays,
     pastry,
     weather,
+    announcements,
 )
 
 # Telegram menus per chat type. Coach commands are listed for everyone in private chats

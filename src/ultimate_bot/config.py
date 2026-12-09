@@ -43,6 +43,8 @@ class Settings(DatabaseSettings):
     bot_token: SecretStr
     group_chat_id: int
     log_level: str = "INFO"
+    # Telegram user id of the bot creator, the only one allowed to /annuncio; unset = nobody.
+    owner_user_id: int | None = None
     # Stats site link for /sito; both unset = site not configured.
     stats_base_url: str | None = None
     stats_token: SecretStr | None = None

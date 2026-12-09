@@ -38,11 +38,14 @@ class User:
     id: int
     first_name: str
     last_name: str = ""
+    username: str = ""
 
     def json(self) -> dict[str, Any]:
         data: dict[str, Any] = {"id": self.id, "is_bot": False, "first_name": self.first_name}
         if self.last_name:
             data["last_name"] = self.last_name
+        if self.username:
+            data["username"] = self.username
         return data
 
 
@@ -51,6 +54,7 @@ MARIO = User(2, "Mario", "Rossi")
 LUCA = User(3, "Luca", "Bianchi")
 GIULIA = User(4, "Giulia", "Verdi")
 STRANGER = User(5, "Ugo", "Sconosciuto")
+OWNER = User(6, "Chris", "Creatore")  # the bot creator: OWNER_USER_ID
 
 
 class Clock:
@@ -90,7 +94,7 @@ class World:
             GROUP_ID: {"id": GROUP_ID, "type": "supergroup", "title": "Squadra", "is_forum": True},
             OTHER_GROUP_ID: {"id": OTHER_GROUP_ID, "type": "supergroup", "title": "Altro"},
         }
-        for u in (ADMIN, MARIO, LUCA, GIULIA, STRANGER):
+        for u in (ADMIN, MARIO, LUCA, GIULIA, STRANGER, OWNER):
             chats[u.id] = {"id": u.id, "type": "private", "first_name": u.first_name}
         self.tg = FakeTelegram(clock.ts, chats)
         self.tg.admins = [ADMIN.json()]
@@ -111,6 +115,7 @@ class World:
             bot_token=SecretStr("123456:TEST"),
             group_chat_id=GROUP_ID,
             database_url=self.db_url,
+            owner_user_id=OWNER.id,
             _env_file=None,
         )
         self.app = build_application(settings, request=self.tg)
@@ -226,11 +231,38 @@ class World:
         await self._process({"message": self._message(user, "private", None, location=loc)})
 
     async def photo(
-        self, user: User, thread: int | str | None = "palestra", *, forwarded: bool = False
+        self,
+        user: User,
+        thread: int | str | None = "palestra",
+        *,
+        forwarded: bool = False,
+        caption: str = "",
+        tags: tuple[User, ...] = (),
     ) -> int:
+        """`caption` words starting with "@" become @username mentions; `tags` are appended as
+        mentions of users without a username (text_mention)."""
         content: dict[str, Any] = {
             "photo": [{"file_id": "f", "file_unique_id": "u", "width": 10, "height": 10}]
         }
+        entities: list[dict[str, Any]] = []
+        offset = 0
+        for word in caption.split(" "):
+            if word.startswith("@"):
+                entities.append({"type": "mention", "offset": offset, "length": len(word)})
+            offset += len(word) + 1
+        for tagged in tags:
+            caption += f" {tagged.first_name}"
+            entities.append(
+                {
+                    "type": "text_mention",
+                    "offset": len(caption) - len(tagged.first_name),
+                    "length": len(tagged.first_name),
+                    "user": tagged.json(),
+                }
+            )
+        if caption:
+            content["caption"] = caption
+            content["caption_entities"] = entities
         if forwarded:
             content["forward_origin"] = {
                 "type": "user", "date": self.clock.ts(), "sender_user": LUCA.json()

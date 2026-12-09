@@ -4,10 +4,11 @@ Bot Telegram della squadra di ultimate frisbee. Vive in un gruppo con i topic e 
 
 - presenze in campo con sondaggio per ogni allenamento (apertura alle 16:00 del giorno prima, 13:00 ping a chi non ha votato, 15:00 chiusura e scelta dei 4 responsabili materiale);
 - scheda palestra (PDF o XLSX) caricata dai coach;
-- presenze in palestra da foto (max 1 al giorno, obiettivo 2 a settimana);
+- presenze in palestra da foto (max 1 al giorno, obiettivo 2 a settimana); chi è taggato nella didascalia (`@username` o menzione) riceve anche lui la presenza;
 - classifica, statistiche per periodo e riepilogo mensile con premiazione;
 - auguri di compleanno e lista paste;
-- sito statistiche in sola lettura, con link segreto (`/sito`).
+- sito statistiche in sola lettura, con link segreto (`/sito`);
+- annunci alla squadra nel topic generale (`/annuncio`, solo il creatore del bot).
 
 Le specifiche complete sono in `openspec/`.
 
@@ -31,7 +32,7 @@ git clone <url-del-repo> ultimate-bot && cd ultimate-bot
 ```
 
 ```bash
-cp .env.example .env && nano .env   # BOT_TOKEN e GROUP_CHAT_ID
+cp .env.example .env && nano .env   # BOT_TOKEN, GROUP_CHAT_ID e OWNER_USER_ID (il tuo id, per /annuncio)
 ```
 
 ```bash
@@ -111,6 +112,9 @@ Il link vale per tutta la squadra. Per revocarlo cambia `STATS_TOKEN` e riavvia:
 | privata | `/stagione`, `/ricorrenti`, `/allenamento_extra`, `/modifica_allenamento`, `/annulla_allenamento` | admin |
 | privata | `/presenze`, `/palestra_correggi`, `/scheda_aggiungi`, `/giocatori`, `/registrazioni` | admin |
 | privata | `/paste_aggiungi`, `/paste_fatto` | admin |
+| privata | `/annuncio` (non nel menu) | creatore del bot (`OWNER_USER_ID`) |
+
+Un tag `@username` nella foto della palestra funziona solo se il bot conosce già lo username del compagno (dopo un suo voto, una sua foto o la registrazione); altrimenti il bot lo segnala.
 
 Fanno fede le presenze salvate dal bot. Le correzioni dei coach non compaiono nel sondaggio Telegram, ma sono incluse in `/classifica`.
 

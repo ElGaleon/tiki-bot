@@ -32,7 +32,7 @@ def test_birthdate_ok() -> None:
 
 
 async def test_unregistered_then_register_keeps_history(db: AsyncSession) -> None:
-    p = await roster.get_or_create(db, 10, "mario_tg", None, TODAY)
+    p = await roster.get_or_create(db, 10, "mario_tg", None, TODAY, username=None)
     assert not p.registered
     s = TrainingSession(date=TODAY, start_time=time(20, 0), location_name="X")
     db.add(s)
@@ -40,9 +40,24 @@ async def test_unregistered_then_register_keeps_history(db: AsyncSession) -> Non
     db.add(FieldAttendance(session_id=s.id, player_id=p.id, present=True, source="poll"))
     await db.flush()
 
-    again = await roster.register(db, 10, "Mario", "Rossi", date(1998, 3, 15), TODAY)
+    again = await roster.register(db, 10, "Mario", "Rossi", date(1998, 3, 15), TODAY, username=None)
     assert again.id == p.id and again.registered and again.full_name == "Rossi Mario"
     assert await db.get(FieldAttendance, (s.id, p.id)) is not None
+
+
+async def test_username_stored_lowercase_and_found_with_at(db: AsyncSession) -> None:
+    p = await roster.get_or_create(db, 10, "Mario", None, TODAY, username="MarioR")
+    assert p.username == "marior"
+    assert await roster.by_username(db, "@MARIOR") is p
+    await roster.get_or_create(db, 10, "Mario", None, TODAY, username=None)
+    assert p.username is None and await roster.by_username(db, "marior") is None
+
+
+async def test_username_moves_to_newest_owner(db: AsyncSession) -> None:
+    old = await roster.get_or_create(db, 10, "Mario", None, TODAY, username="ace")
+    new = await roster.get_or_create(db, 11, "Luca", None, TODAY, username="ace")
+    assert old.username is None and new.username == "ace"
+    assert await roster.by_username(db, "ace") is new
 
 
 async def test_admin_edit_birthdate(db: AsyncSession) -> None:

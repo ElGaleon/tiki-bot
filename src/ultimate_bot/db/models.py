@@ -33,6 +33,8 @@ class Player(Base):
     telegram_user_id: Mapped[int] = mapped_column(BigInteger, unique=True)
     first_name: Mapped[str] = mapped_column(String(50))
     last_name: Mapped[str] = mapped_column(String(50), default="")
+    # Lowercase Telegram username without "@", to resolve @mentions in gym captions.
+    username: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True, index=True)
     birthdate: Mapped[date | None] = mapped_column(Date, nullable=True)
     registered: Mapped[bool] = mapped_column(Boolean, default=False)
     # Coach and staff vote in polls but stay out of attendance stats.

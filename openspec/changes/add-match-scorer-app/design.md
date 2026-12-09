@@ -37,7 +37,9 @@ GET    /app/                               Mini App (file statico)
 GET    /api/players                        registrati non staff: id, nome
 GET    /api/matches?since=<data>           partite recenti con punteggio
 POST   /api/matches                        crea; body con client_id (uuid) -> idempotente
-GET    /api/matches/{id}                   partita con tutti i punti
+GET    /api/matches/{id}                   partita con presenti e tutti i punti
+GET    /api/attendance?date=<data>         presenti all'allenamento del campo quel giorno
+PUT    /api/matches/{id}/players           sostituisce presenti e squadre {players, teams} (idempotente)
 PATCH  /api/matches/{id}                   data, tipo, torneo, avversario, finished
 PUT    /api/matches/{id}/points/{n}        sostituisce il punto n (idempotente)
 DELETE /api/matches/{id}/points/{n}        elimina e rinumera
@@ -71,3 +73,8 @@ POST   /api/matches/{id}/points/{n}/insert inserisce un punto vuoto in n, sposta
 2. Deploy: `WEBAPP_BASE_URL` in `.env`, porta in `docker-compose.yml`, regole `/app/` e `/api/` nel reverse proxy (esempio nel README).
 3. Prova nel gruppo Telegram di test, poi uso al primo allenamento; il foglio resta disponibile come riserva per qualche settimana.
 4. Rollback: togliere la porta e la regola del proxy; i dati salvati restano validi per `match-stats`.
+
+## Presenti
+
+- `match_players` (di `add-match-stats`) sono i presenti. Nella creazione di un allenamento la Mini App chiama `/api/attendance` e preseleziona i presenti al campo del giorno (`FieldAttendance.present` delle sessioni tenute in quella data); l'admin li modifica nella schermata della partita. Gli altri tipi partono vuoti.
+- Allenamento chiari contro scuri: `match_players.team` (`light`/`dark`, nullable). La partita espone `teams` {id: squadra}; il punteggio di un allenamento è calcolato per squadra dal marcatore di ogni punto (`team_score`). Nella schermata del punto un filtro Tutti/Chiari/Scuri riduce l'elenco.

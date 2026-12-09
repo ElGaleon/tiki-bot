@@ -3,26 +3,33 @@
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from html import escape
 from statistics import mean
 
-from sqlalchemy import ColumnElement, delete, select
+from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ultimate_bot.config import EVENT_WEIGHTS
 from ultimate_bot.db.models import (
+    LINE_DEFENSE,
+    LINE_OFFENSE,
     MATCH_FRIENDLY,
     MATCH_TOURNAMENT,
     MATCH_TRAINING,
+    SESSION_SCHEDULED,
+    TEAM_DARK,
+    TEAM_LIGHT,
+    FieldAttendance,
     Match,
     MatchPlayer,
     MatchPoint,
     Player,
     PointEvent,
     PointPlayer,
+    TrainingSession,
 )
 from ultimate_bot.features.roster import service as roster
 
@@ -361,3 +368,210 @@ def format_game_line(s: GameStats | None) -> str:
         f"🎯 Gioco: {s.played} partite – {c['M']} mete, {c['A']} assist, {c['D']} difese\n"
         f"➕➖ +/-: {s.plus_minus:+d} ({decimal(s.per_match(s.plus_minus))} a partita)"
     )
+
+
+# --- editing (Mini App) ------------------------------------------------------------------------
+
+LINES = (LINE_OFFENSE, LINE_DEFENSE)
+TEAMS = (TEAM_LIGHT, TEAM_DARK)
+MAX_HANG_TIME = 20.0  # seconds; anything longer is a typo
+
+
+class MatchError(ValueError):
+    """Invalid input from the scorer: shown to the admin, nothing is saved."""
+
+
+@dataclass(frozen=True)
+class PointInput:
+    line: str | None
+    players: frozenset[int]
+    events: tuple[tuple[int, str], ...]  # (player id, code) in entry order
+    puller_id: int | None
+    hang_time: float | None
+
+
+async def scorer_players(session: AsyncSession) -> list[Player]:
+    """Who can appear in a match: registered players, staff excluded."""
+    return [p for p in await roster.athletes(session) if p.registered]
+
+
+def check_kind(kind: str) -> None:
+    if kind not in KINDS:
+        raise MatchError(f"Tipo partita sconosciuto: {kind}")
+
+
+async def _check_players(session: AsyncSession, ids: Iterable[int]) -> None:
+    known = {p.id for p in await scorer_players(session)}
+    if unknown := set(ids) - known:
+        raise MatchError(f"Giocatori sconosciuti: {sorted(unknown)}")
+
+
+async def create_match(
+    session: AsyncSession,
+    client_id: str,
+    kind: str,
+    day: date,
+    tournament: str | None,
+    opponent: str | None,
+    present: Collection[int],
+) -> Match:
+    """New match, or the one already created with this `client_id` (a retried request)."""
+    existing = (
+        await session.execute(select(Match).where(Match.client_id == client_id))
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    check_kind(kind)
+    match = Match(
+        kind=kind, date=day, tournament=tournament, opponent=opponent, client_id=client_id
+    )
+    session.add(match)
+    await session.flush()
+    await set_present(session, match.id, present)
+    return match
+
+
+async def update_match(
+    session: AsyncSession,
+    match: Match,
+    kind: str,
+    day: date,
+    tournament: str | None,
+    opponent: str | None,
+    finished: bool,
+) -> None:
+    check_kind(kind)
+    match.kind, match.date, match.finished = kind, day, finished
+    match.tournament, match.opponent = tournament, opponent
+    await session.flush()
+
+
+async def set_present(
+    session: AsyncSession,
+    match_id: int,
+    player_ids: Collection[int],
+    teams: Mapping[int, str] | None = None,
+) -> None:
+    """Replace the present players and, for trainings, their light/dark team."""
+    teams = teams or {}
+    if bad := set(teams.values()) - set(TEAMS):
+        raise MatchError(f"Squadra sconosciuta: {', '.join(sorted(bad))}")
+    if absent := set(teams) - set(player_ids):
+        raise MatchError(f"Squadra per giocatori non presenti: {sorted(absent)}")
+    await _check_players(session, player_ids)
+    await session.execute(delete(MatchPlayer).where(MatchPlayer.match_id == match_id))
+    session.add_all(
+        MatchPlayer(match_id=match_id, player_id=pid, team=teams.get(pid))
+        for pid in set(player_ids)
+    )
+    await session.flush()
+
+
+async def match_teams(session: AsyncSession, match_id: int) -> dict[int, str]:
+    rows = await session.execute(
+        select(MatchPlayer.player_id, MatchPlayer.team).where(
+            MatchPlayer.match_id == match_id, MatchPlayer.team.is_not(None)
+        )
+    )
+    return {pid: team for pid, team in rows.all() if team}
+
+
+async def team_score(session: AsyncSession, match_id: int) -> tuple[int, int]:
+    """(light, dark) of a training: each point goes to the team of whoever scored it."""
+    teams = await match_teams(session, match_id)
+    rows = await session.execute(
+        select(PointEvent.point_id, PointEvent.player_id)
+        .join(MatchPoint, MatchPoint.id == PointEvent.point_id)
+        .where(MatchPoint.match_id == match_id, PointEvent.code == SCORE_CODE)
+    )
+    winners = {point: teams[pid] for point, pid in rows.all() if pid in teams}
+    light = sum(team == TEAM_LIGHT for team in winners.values())
+    return light, len(winners) - light
+
+
+async def present_players(session: AsyncSession, match_id: int) -> list[int]:
+    rows = await session.execute(
+        select(MatchPlayer.player_id).where(MatchPlayer.match_id == match_id)
+    )
+    return sorted(rows.scalars())
+
+
+async def training_present(session: AsyncSession, day: date) -> list[int]:
+    """Players marked present at the field trainings of `day`: the Mini App's default."""
+    rows = await session.execute(
+        select(FieldAttendance.player_id)
+        .join(TrainingSession, TrainingSession.id == FieldAttendance.session_id)
+        .where(
+            TrainingSession.date == day,
+            TrainingSession.status == SESSION_SCHEDULED,
+            FieldAttendance.present.is_(True),
+        )
+    )
+    return sorted(set(rows.scalars()))
+
+
+async def _point_count(session: AsyncSession, match_id: int) -> int:
+    rows = await session.execute(select(MatchPoint.number).where(MatchPoint.match_id == match_id))
+    return len(rows.all())
+
+
+async def _shift(session: AsyncSession, match_id: int, start: int, by: int) -> None:
+    """Renumber points >= start by `by`, via negatives so the unique number never clashes."""
+    where = (MatchPoint.match_id == match_id, MatchPoint.number >= start)
+    await session.execute(update(MatchPoint).where(*where).values(number=-(MatchPoint.number + by)))
+    await session.execute(
+        update(MatchPoint)
+        .where(MatchPoint.match_id == match_id, MatchPoint.number < 0)
+        .values(number=-MatchPoint.number)
+    )
+
+
+async def put_point(session: AsyncSession, match_id: int, number: int, data: PointInput) -> None:
+    """Replace point `number` with `data`, or append it right after the last one."""
+    if number < 1 or number > await _point_count(session, match_id) + 1:
+        raise MatchError(f"Punto {number} non valido: i punti vanno inseriti senza buchi.")
+    if data.line not in (None, *LINES):
+        raise MatchError(f"Linea sconosciuta: {data.line}")
+    if bad := sorted({code for _, code in data.events} - set(EVENT_WEIGHTS)):
+        raise MatchError(f"Codici sconosciuti: {', '.join(bad)}")
+    if data.hang_time is not None and not 0 < data.hang_time <= MAX_HANG_TIME:
+        raise MatchError(f"Hang-time fuori scala: {data.hang_time}")
+    puller = [data.puller_id] if data.puller_id is not None else []
+    await _check_players(session, {*data.players, *(pid for pid, _ in data.events), *puller})
+
+    await session.execute(
+        delete(MatchPoint).where(MatchPoint.match_id == match_id, MatchPoint.number == number)
+    )
+    point = MatchPoint(
+        match_id=match_id,
+        number=number,
+        line=data.line,
+        puller_id=data.puller_id,
+        hang_time=data.hang_time,
+    )
+    session.add(point)
+    await session.flush()
+    session.add_all(PointPlayer(point_id=point.id, player_id=pid) for pid in data.players)
+    session.add_all(
+        PointEvent(point_id=point.id, player_id=pid, code=code) for pid, code in data.events
+    )
+    await session.flush()
+
+
+async def delete_point(session: AsyncSession, match_id: int, number: int) -> None:
+    deleted = await session.execute(
+        delete(MatchPoint).where(MatchPoint.match_id == match_id, MatchPoint.number == number)
+    )
+    if not deleted.rowcount:  # type: ignore[attr-defined]
+        raise MatchError(f"Punto {number} inesistente.")
+    await _shift(session, match_id, number + 1, -1)
+    await session.flush()
+
+
+async def insert_point(session: AsyncSession, match_id: int, number: int) -> None:
+    """Empty point at `number`; the points from `number` on move one place forward."""
+    if number < 1 or number > await _point_count(session, match_id) + 1:
+        raise MatchError(f"Punto {number} non valido.")
+    await _shift(session, match_id, number, 1)
+    session.add(MatchPoint(match_id=match_id, number=number))
+    await session.flush()

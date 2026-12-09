@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Statistiche partita</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #fff);
+    --text: var(--tg-theme-text-color, #111);
+    --hint: var(--tg-theme-hint-color, #6b6b6b);
+    --accent: var(--tg-theme-button-color, #2a78d6);
+    --accent-text: var(--tg-theme-button-text-color, #fff);
+    --card: var(--tg-theme-secondary-bg-color, #f2f3f5);
+    --good: #2e9e5b;
+    --danger: #d64545;
+    --warn: #c77c00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px 12px 170px; background: var(--bg); color: var(--text);
+         font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 19px; margin: 4px 0 12px; }
+  h2 { font-size: 13px; margin: 18px 0 8px; color: var(--hint); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .03em; }
+  button, select, input { font: inherit; color: inherit; }
+  button { border: 0; border-radius: 10px; padding: 10px 12px; min-height: 44px; background: var(--card);
+           cursor: pointer; touch-action: manipulation; }
+  button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button.link { background: none; color: var(--accent); padding: 10px 6px; }
+  button.link.danger { color: var(--danger); }
+  button.on { background: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .45; }
+  input, select { width: 100%; min-height: 44px; padding: 10px; border-radius: 10px;
+                  border: 1px solid var(--card); background: var(--bg); }
+  label { display: block; margin: 10px 0 4px; color: var(--hint); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .row > .fit { flex: 0 0 auto; }
+  .list button { width: 100%; text-align: left; margin: 6px 0; }
+  .muted { color: var(--hint); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .header { display: flex; align-items: center; gap: 8px; }
+  .header .title { flex: 1; font-weight: 600; }
+  .score { font-size: 28px; font-weight: 700; text-align: center; margin: 2px 0 8px; }
+  .history { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 4px; scrollbar-width: none; }
+  .history button { flex: 0 0 auto; padding: 6px 10px; font-size: 13px; min-height: 36px; }
+  .history button.us { box-shadow: inset 0 -3px 0 var(--good); }
+  .history button.them { box-shadow: inset 0 -3px 0 var(--danger); }
+  .history button.on { box-shadow: none; }
+  .count { font-size: 13px; color: var(--hint); text-align: right; }
+  .count.warn { color: var(--warn); font-weight: 600; }
+  .player { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center;
+            padding: 5px 0; border-bottom: 1px solid var(--card); }
+  .player .name { text-align: left; }
+  .quick { display: flex; gap: 4px; }
+  .code { min-width: 44px; padding: 8px; font-weight: 600; }
+  .codes { grid-column: 1 / -1; }
+  .good { background: color-mix(in srgb, var(--good) 16%, var(--bg)); color: var(--good); }
+  .bad { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); }
+  .event { padding: 6px 10px; min-height: 36px; font-weight: 600; }
+  .event.good { background: var(--good); color: #fff; }
+  .event.bad { background: var(--danger); color: #fff; }
+  .event.neutral { background: var(--hint); color: #fff; }
+  details.others summary { padding: 12px 0; color: var(--hint); cursor: pointer; }
+  .outcome { position: fixed; left: 0; right: 0; bottom: 40px; padding: 8px 12px; background: var(--bg);
+             display: flex; gap: 8px; box-shadow: 0 -1px 0 var(--card); }
+  .outcome button { flex: 1; min-height: 52px; font-weight: 700; font-size: 16px; }
+  .outcome .us { background: var(--good); color: #fff; }
+  .outcome .them { background: var(--danger); color: #fff; }
+  #status { position: fixed; left: 0; right: 0; bottom: 0; height: 40px; padding: 0 14px;
+            background: var(--card); font-size: 13px; display: flex; align-items: center;
+            justify-content: space-between; gap: 8px; }
+  #pending.waiting { color: var(--warn); font-weight: 600; }
+  #message.error { color: var(--danger); }
+  #toast { position: fixed; left: 12px; right: 12px; bottom: 120px; padding: 6px 6px 6px 14px;
+           border-radius: 12px; background: var(--text); color: var(--bg); display: flex;
+           align-items: center; justify-content: space-between; gap: 8px; }
+  #toast button { background: none; color: inherit; font-weight: 700; }
+  .team-light { background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 2px var(--hint); }
+  .team-dark { background: #2b2b2b; color: #fff; }
+  .history .team-light { box-shadow: inset 0 0 0 2px var(--hint); }
+  .step { color: var(--hint); font-size: 13px; margin: 2px 0 10px; }
+  table.summary { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.summary th, table.summary td { padding: 8px 4px; text-align: right; border-bottom: 1px solid var(--card); }
+  table.summary th:first-child, table.summary td:first-child { text-align: left; }
+  table.summary th { color: var(--hint); font-weight: 600; font-size: 12px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" class="hidden" role="status"></div>
+<div id="status"><span id="pending"></span><span id="message" aria-live="polite"></span></div>
+
+<script>
+"use strict";
+const tg = window.Telegram && window.Telegram.WebApp;
+const STORE = "scorer.v1";
+const KINDS = { training: "Allenamento", tournament: "Torneo", friendly: "Amichevole" };
+const CODES = ["M", "A", "D", "S", "F", "ES", "R", "E", "EG"];
+const QUICK = ["M", "A", "D"];
+const CODE_NAMES = { M: "Meta", A: "Assist", D: "Difesa", S: "Stella", F: "Pull fuori",
+  ES: "Errore salvato", R: "Drop", E: "Errore", EG: "Errore grave" };
+const GOOD = new Set(["M", "A", "D", "S"]), BAD = new Set(["ES", "R", "E", "EG"]);
+const LINE_SIZE = 7;
+const WEIGHTS = { M: 1, A: 1, D: 2, S: 1, F: 0, ES: -1, R: -1, E: -2, EG: -4 };  // as config.EVENT_WEIGHTS
+const STEPS = { settings: "Passo 1 di 3 · Partita", present: "Passo 2 di 3 · Presenti", point: "Passo 3 di 3 · Punti", summary: "Riepilogo" };
+
+// --- local store: matches by key ("c:<client_id>" or "i:<server id>") and the send queue ---
+let store = load();
+let players = [];            // [{id, name}], sorted by name ("Cognome Nome")
+let screen = { name: "list" };
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE));
+    if (s && s.matches && Array.isArray(s.queue)) return s;
+  } catch (e) { /* corrupted: start over */ }
+  return { matches: {}, queue: [], players: [] };
+}
+function save() { localStorage.setItem(STORE, JSON.stringify(store)); renderStatus(); }
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c =>
+    (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+}
+function today() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function fmtDate(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
+const byName = (a, b) => a.name.localeCompare(b.name, "it");
+
+// --- Telegram niceties (all optional: the page works in a plain browser too) ----------------
+function haptic(style = "light") { try { tg.HapticFeedback.impactOccurred(style); } catch (e) {} }
+function notify(type) { try { tg.HapticFeedback.notificationOccurred(type); } catch (e) {} }
+const nativeBack = !!(tg && tg.BackButton);
+let backFn = null;
+function setBack(fn) {
+  backFn = fn;
+  if (nativeBack) fn ? tg.BackButton.show() : tg.BackButton.hide();
+}
+if (nativeBack) tg.BackButton.onClick(() => backFn && backFn());
+function backButton() {
+  return nativeBack || !backFn ? null : el("button", { class: "fit", "aria-label": "Indietro", onclick: backFn }, "◀");
+}
+
+// --- server ---------------------------------------------------------------------------------
+class NetworkError extends Error {}
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { "Authorization": "tma " + (tg ? tg.initData : ""),
+                 "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (e) { throw new NetworkError(String(e)); }
+  if (res.status >= 500) throw new NetworkError("server " + res.status);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error || "Errore " + res.status);
+  return data;
+}
+
+// Server match JSON -> local match (keeps the client id when there is one).
+function fromServer(m) {
+  return { key: m.client_id ? "c:" + m.client_id : "i:" + m.id, id: m.id, client_id: m.client_id,
+    kind: m.kind, date: m.date, tournament: m.tournament, opponent: m.opponent,
+    finished: m.finished, present: m.present || [], teams: m.teams || {}, points: m.points || null };
+}
+
+// --- queue: every edit is applied locally first, then sent in order --------------------------
+let syncing = false, retryDelay = 2000, retryTimer = null, authBroken = false;
+
+function enqueue(op) {
+  // "players" and "patch" send the match's state at send time: one waiting copy is enough.
+  const waiting = (q, i) => (i > 0 || !syncing) && q.key === op.key && q.op === op.op;
+  if ((op.op === "players" || op.op === "patch") && store.queue.some(waiting)) { save(); return; }
+  store.queue.push(op);
+  save();
+  sync();
+}
+
+function pathFor(op) {
+  const m = store.matches[op.key];
+  if (!m || m.id == null) return null;       // created offline: wait for its create
+  const base = "/api/matches/" + m.id;
+  switch (op.op) {
+    case "players": return ["PUT", base + "/players", { players: m.present, teams: m.teams || {} }];
+    case "patch": return ["PATCH", base, { kind: m.kind, date: m.date, tournament: m.tournament,
+                                           opponent: m.opponent, finished: m.finished }];
+    case "put": return ["PUT", base + "/points/" + op.n, op.body];
+    case "delete": return ["DELETE", base + "/points/" + op.n];
+    case "insert": return ["POST", base + "/points/" + op.n + "/insert"];
+  }
+}
+
+async function sync() {
+  if (syncing || authBroken) return;
+  syncing = true;
+  try {
+    while (store.queue.length) {
+      const op = store.queue[0];
+      let req;
+      if (op.op === "create") {
+        const m = store.matches[op.key];
+        req = ["POST", "/api/matches", { client_id: m.client_id, kind: m.kind, date: m.date,
+          tournament: m.tournament, opponent: m.opponent, present: m.present }];
+      } else {
+        req = pathFor(op);
+        if (!req) { store.queue.shift(); save(); continue; }  // its match is gone
+      }
+      try {
+        const res = await api(...req);
+        if (op.op === "create" && store.matches[op.key]) store.matches[op.key].id = res.id;
+        store.queue.shift();
+        save();
+        retryDelay = 2000;
+      } catch (e) {
+        if (e instanceof NetworkError) { scheduleRetry(); return; }
+        if (e.status === 401) { authBroken = true; message("Sessione scaduta: chiudi e riapri da /partita. Le modifiche restano qui.", true); return; }
+        store.queue.shift();  // rejected for good (4xx): show it and go on with the rest
+        save();
+        message("Non salvato: " + e.message, true);
+      }
+    }
+    message("");
+  } finally { syncing = false; renderStatus(); }
+}
+
+function scheduleRetry() {
+  message("Senza rete: riprovo tra " + Math.round(retryDelay / 1000) + " s");
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(sync, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, 30000);
+}
+window.addEventListener("online", () => { retryDelay = 2000; sync(); });
+
+// --- status bar and toast -----------------------------------------------------------------
+let messageTimer = null, toastTimer = null;
+function message(text, error = false) {
+  const node = document.getElementById("message");
+  node.textContent = text;
+  node.classList.toggle("error", error);
+  clearTimeout(messageTimer);
+  if (text && !error) messageTimer = setTimeout(() => { node.textContent = ""; }, 4000);
+}
+function renderStatus() {
+  const n = store.queue.length, node = document.getElementById("pending");
+  node.textContent = n ? `⏳ ${n} in attesa di invio` : "✅ Tutto salvato";
+  node.classList.toggle("waiting", n > 0);
+}
+function toast(text, actionLabel, action) {
+  const node = document.getElementById("toast");
+  const hide = () => node.classList.add("hidden");
+  node.replaceChildren(el("span", {}, text),
+    el("button", { onclick: () => { clearTimeout(toastTimer); hide(); action(); } }, actionLabel));
+  node.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hide, 5000);
+}
+
+// --- helpers --------------------------------------------------------------------------------
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) node[k] = v;
+    else if (k === "class") node.className = v;
+    else if (v === true) node.setAttribute(k, "");
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c instanceof Node ? c : String(c));
+  return node;
+}
+function tone(code) { return GOOD.has(code) ? "good" : BAD.has(code) ? "bad" : "neutral"; }
+function matchLabel(m) { return [KINDS[m.kind], m.tournament, m.opponent].filter(Boolean).join(" – "); }
+// Trainings are scrimmages between two mixed teams: no "us/them", only points and who scored.
+const isTraining = m => m.kind === "training";
+function scorerOf(p) {
+  const goal = p.events.find(([, c]) => c === "M");
+  const player = goal && players.find(x => x.id === goal[0]);
+  if (!player) return "–";
+  const [surname, ...first] = player.name.split(" ");
+  return first.length ? `${surname} ${first.join(" ")[0]}.` : surname;
+}
+const TEAM_NAMES = { light: "Chiari", dark: "Scuri" };
+const TEAM_MARKS = { light: "○", dark: "●" };
+function teamOf(m, id) { return (m.teams || {})[id]; }
+function hasTeams(m) { return Object.keys(m.teams || {}).length > 0; }
+function pointTeam(m, p) {  // team of the scorer of a training point
+  const goal = p.events.find(([, c]) => c === "M");
+  return goal ? teamOf(m, goal[0]) : undefined;
+}
+function scoreText(m) {
+  if (!isTraining(m)) return score(m).join(" – ");
+  if (!hasTeams(m)) return `${m.points.length} punti`;
+  const won = m.points.map(p => pointTeam(m, p));
+  return `Chiari ${won.filter(t => t === "light").length} – ${won.filter(t => t === "dark").length} Scuri`;
+}
+function scored(p) { return p.events.some(([, c]) => c === "M"); }
+function score(m) {
+  let pts = (m.points || []).map(scored);
+  if (!m.finished && pts.length && !pts[pts.length - 1]) pts = pts.slice(0, -1);
+  const us = pts.filter(Boolean).length;
+  return [us, pts.length - us];
+}
+function render(top, ...nodes) {
+  document.getElementById("app").replaceChildren(...nodes);
+  if (top) window.scrollTo(0, 0);
+}
+function renumber(m) { m.points.forEach((p, i) => { p.number = i + 1; }); }
+function pointBody(p) {
+  return { line: p.line, players: p.players, events: p.events, puller_id: p.puller_id, hang_time: p.hang_time };
+}
+
+// --- list screen ------------------------------------------------------------------------------
+async function showList() {
+  screen = { name: "list" };
+  setBack(null);
+  drawList();
+  try {
+    const remote = await api("GET", "/api/matches");
+    for (const r of remote) {
+      const m = fromServer(r);
+      const local = store.matches[m.key];
+      // Server copy wins unless the local one still has edits waiting to be sent.
+      if (!local || !store.queue.some(op => op.key === m.key)) {
+        store.matches[m.key] = { ...m, points: local ? local.points : null };
+      }
+    }
+    save();
+    if (screen.name === "list") drawList();
+  } catch (e) { if (!(e instanceof NetworkError)) message(e.message, true); }
+}
+
+function drawList() {
+  const matches = Object.values(store.matches)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.id || 1e9) - (a.id || 1e9));
+  render(true,
+    el("h1", {}, "Statistiche partita"),
+    el("button", { class: "primary", onclick: showNew, style: "width:100%" }, "➕ Nuova partita"),
+    el("h2", {}, "Partite recenti"),
+    el("div", { class: "list" }, matches.length ? matches.map(m =>
+      el("button", { onclick: () => openMatch(m.key) },
+        el("div", {}, `${fmtDate(m.date)} · ${matchLabel(m)}`),
+        el("div", { class: "muted" }, m.points ? (isTraining(m) ? scoreText(m) : `${score(m).join("–")} · ${m.points.length} punti`) : (m.finished ? "finita" : "in corso"),
+          m.finished && m.points ? " · finita" : "", m.id == null ? " · non ancora inviata" : ""))
+    ) : el("p", { class: "muted" }, "Nessuna partita."))
+  );
+}
+
+// --- new match --------------------------------------------------------------------------------
+function showNew() {
+  screen = { name: "new" };
+  setBack(showList);
+  const kind = el("select", { onchange: () => opponentBox.classList.toggle("hidden", kind.value === "training") },
+    Object.entries(KINDS).map(([k, v]) => el("option", { value: k }, v)));
+  const date = el("input", { type: "date", value: today() });
+  const tournament = el("input", { placeholder: "es. SerieA" });
+  const opponent = el("input", { placeholder: "es. Padova" });
+  const opponentBox = el("div", { class: "hidden" }, el("label", {}, "Torneo"), tournament, el("label", {}, "Avversario"), opponent);
+  render(true,
+    el("div", { class: "header" }, backButton(), el("h1", { class: "title" }, "Nuova partita")),
+    el("div", { class: "step" }, STEPS.settings),
+    el("label", {}, "Tipo"), kind,
+    el("label", {}, "Data"), date,
+    opponentBox,
+    el("button", { class: "primary", style: "width:100%; margin-top:16px",
+      onclick: () => createMatch(kind.value, date.value, tournament.value, opponent.value) }, "Avanti: presenti →"),
+  );
+}
+
+async function createMatch(kind, date, tournament, opponent) {
+  if (!date) { message("Scegli la data", true); return; }
+  const client_id = uuid();
+  let present = [];
+  if (kind === "training") {
+    try { present = await api("GET", "/api/attendance?date=" + date); }
+    catch (e) { message("Presenti non disponibili offline: segnali a mano", true); }
+  }
+  const key = "c:" + client_id;
+  store.matches[key] = { key, id: null, client_id, kind, date, finished: false, present, teams: {}, points: [],
+    tournament: kind === "training" ? null : tournament.trim() || null,
+    opponent: kind === "training" ? null : opponent.trim() || null };
+  enqueue({ op: "create", key });
+  notify("success");
+  openMatch(key, true);
+}
+
+// --- match screen -----------------------------------------------------------------------------
+async function openMatch(key, fresh = false) {
+  const m = store.matches[key];
+  screen = { name: "match", key, tab: fresh ? "present" : m.finished ? "summary" : "point" };
+  if (m.id != null && !store.queue.some(op => op.key === key)) {
+    try {
+      store.matches[key] = { ...fromServer(await api("GET", "/api/matches/" + m.id)), key };
+      save();
+    } catch (e) { if (!(e instanceof NetworkError)) message(e.message, true); }
+  }
+  const match = store.matches[key];
+  if (!match.points) match.points = [];
+  if (!fresh && match.finished) screen.tab = "summary";
+  loadPoint(match, match.points.length + 1);
+}
+
+function newDraft(m) {
+  const prev = m.points[screen.n - 2];  // line of the previous point, editable
+  return { number: screen.n, line: isTraining(m) ? null : prev ? prev.line : "O", players: prev ? [...prev.players] : [],
+           events: [], puller_id: null, hang_time: null };
+}
+
+function loadPoint(m, n) {
+  screen.n = n;
+  const saved = m.points[n - 1];
+  screen.draft = saved ? JSON.parse(JSON.stringify(saved)) : newDraft(m);
+  screen.more = null;
+  screen.watch = null;
+  // Row order is fixed while the point is open: players on the line first, so rows never jump.
+  const onLine = new Set(screen.draft.players);
+  screen.order = [...players].sort((a, b) => onLine.has(b.id) - onLine.has(a.id) || byName(a, b)).map(p => p.id);
+  drawMatch(true);
+}
+
+function drawMatch(top = false) {
+  const m = store.matches[screen.key];
+  // One step per screen; back goes to the previous step.
+  const previous = { settings: showList, present: () => goStep("settings"), point: () => goStep("present"),
+    summary: () => (m.finished ? showList() : goStep("point")) }[screen.tab];
+  setBack(previous);
+  const body = { point: drawPoint, present: drawPresent, settings: drawSettings, summary: drawSummary }[screen.tab](m);
+  const withScore = screen.tab === "point" || screen.tab === "summary";
+  render(top,
+    el("div", { class: "header" }, backButton(), el("div", { class: "title" }, `${fmtDate(m.date)} · ${matchLabel(m)}`)),
+    el("div", { class: "step" }, STEPS[screen.tab]),
+    withScore ? el("div", { class: "score" }, scoreText(m), m.finished ? el("span", { class: "muted" }, " finita") : null) : null,
+    body);
+  const active = document.querySelector(".history .on");
+  if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+function goStep(tab) {
+  screen.tab = tab;
+  const m = store.matches[screen.key];
+  if (tab === "point") loadPoint(m, m.points.length + 1);
+  else drawMatch(true);
+}
+
+// --- present players ----------------------------------------------------------------------------
+function drawPresent(m) {
+  const present = new Set(m.present);
+  const training = isTraining(m);
+  const teams = m.teams || (m.teams = {});
+  const counts = el("p", { class: "muted" });
+  const paint = () => {
+    for (const c of chips) {
+      const on = present.has(c.playerId), team = on && training ? teams[c.playerId] : undefined;
+      c.classList.toggle("on", on && !team);
+      c.classList.toggle("team-light", team === "light");
+      c.classList.toggle("team-dark", team === "dark");
+      c.textContent = (team ? TEAM_MARKS[team] + " " : "") + c.playerName;
+      c.setAttribute("aria-pressed", String(on));
+      c.setAttribute("aria-label", c.playerName + (team ? `, ${TEAM_NAMES[team]}` : on ? ", presente" : ""));
+    }
+    if (training) {
+      const n = t => m.present.filter(id => teams[id] === t).length;
+      const none = m.present.filter(id => !teams[id]).length;
+      counts.textContent = `○ Chiari ${n("light")} · ● Scuri ${n("dark")}` + (none ? ` · senza squadra ${none}` : "");
+    }
+  };
+  const chips = [...players].sort(byName).map(p => {
+    const chip = el("button", { "data-name": p.name.toLowerCase(), onclick: () => {
+      if (!training) present.has(p.id) ? present.delete(p.id) : present.add(p.id);
+      // Training: absent -> chiari -> scuri -> absent.
+      else if (!present.has(p.id)) { present.add(p.id); teams[p.id] = "light"; }
+      else if (teams[p.id] !== "light" && teams[p.id] !== "dark") teams[p.id] = "light";
+      else if (teams[p.id] === "light") teams[p.id] = "dark";
+      else { present.delete(p.id); delete teams[p.id]; }
+      haptic();
+      update();
+    } }, p.name);
+    chip.playerId = p.id;
+    chip.playerName = p.name;
+    return chip;
+  });
+  const update = () => {
+    for (const id of Object.keys(teams)) if (!present.has(Number(id))) delete teams[id];
+    m.present = [...present];
+    paint();
+    enqueue({ op: "players", key: m.key });
+  };
+  const search = el("input", { type: "search", placeholder: "Cerca giocatore", "aria-label": "Cerca giocatore",
+    oninput: () => { const q = search.value.trim().toLowerCase(); chips.forEach(c => c.classList.toggle("hidden", !c.dataset.name.includes(q))); } });
+  const visible = () => chips.filter(c => !c.classList.contains("hidden"));
+  paint();
+  return el("div", {},
+    el("p", { class: "muted" }, training
+      ? "Proposti dal sondaggio del campo. Tocca per cambiare: ○ chiari → ● scuri → assente."
+      : "Tocca chi è presente."),
+    training ? counts : null,
+    el("div", { class: "row" }, search,
+      el("button", { class: "fit", onclick: () => { visible().forEach(c => present.add(c.playerId)); update(); } }, "Tutti"),
+      el("button", { class: "fit", onclick: () => { visible().forEach(c => present.delete(c.playerId)); update(); } }, "Nessuno")),
+    el("div", { class: "chips", style: "margin-top:10px" }, chips),
+    el("button", { class: "primary", style: "width:100%; margin-top:16px",
+      onclick: () => goStep("point") }, `Avanti: punti → (${m.present.length} presenti)`));
+}
+
+// --- match settings ---------------------------------------------------------------------------
+function drawSettings(m) {
+  const kind = el("select", {}, Object.entries(KINDS).map(([k, v]) => el("option", { value: k, selected: k === m.kind }, v)));
+  const date = el("input", { type: "date", value: m.date });
+  const tournament = el("input", { value: m.tournament || "" });
+  const opponent = el("input", { value: m.opponent || "" });
+  const next = () => {
+    if (!date.value) { message("Scegli la data", true); return; }
+    Object.assign(m, { kind: kind.value, date: date.value,
+      tournament: tournament.value.trim() || null, opponent: opponent.value.trim() || null });
+    enqueue({ op: "patch", key: m.key });
+    goStep("present");
+  };
+  return el("div", {},
+    el("label", {}, "Tipo"), kind, el("label", {}, "Data"), date,
+    el("label", {}, "Torneo"), tournament, el("label", {}, "Avversario"), opponent,
+    el("button", { class: "primary", style: "width:100%; margin-top:16px", onclick: next }, "Avanti: presenti →"));
+}
+
+// --- point screen -------------------------------------------------------------------------------
+function history(m) {
+  let us = 0, them = 0;
+  const items = m.points.map((p, i) => {
+    const active = i + 1 === screen.n ? " on" : "";
+    if (isTraining(m)) {
+      const team = pointTeam(m, p);
+      return el("button", { class: (team ? "team-" + team : "") + active,
+        "aria-label": `Punto ${i + 1}, meta di ${scorerOf(p)}` + (team ? `, ${TEAM_NAMES[team]}` : ""),
+        onclick: () => loadPoint(m, i + 1) }, `${i + 1} · ${scorerOf(p)}`);
+    }
+    const s = scored(p);
+    s ? us++ : them++;
+    return el("button", { class: (s ? "us" : "them") + active,
+      "aria-label": `Punto ${i + 1}, ${s ? "nostro" : "loro"}, ${us} a ${them}`,
+      onclick: () => loadPoint(m, i + 1) }, `${i + 1} ${p.line || "·"} ${us}–${them}`);
+  });
+  const isNew = screen.n > m.points.length;
+  return el("div", { class: "history" }, items,
+    el("button", { class: isNew ? "on" : "", onclick: () => loadPoint(m, m.points.length + 1) }, "＋ Nuovo"));
+}
+
+function playerRow(m, p) {
+  const d = screen.draft, on = d.players.includes(p.id), more = screen.more === p.id;
+  const mine = d.events.map((e, i) => [e, i]).filter(([e]) => e[0] === p.id);
+  const add = code => () => {
+    d.events.push([p.id, code]);
+    if (!d.players.includes(p.id) && m.kind !== "training") d.players.push(p.id);
+    screen.more = null;
+    haptic();
+    drawMatch();
+  };
+  return el("div", { class: "player" },
+    el("button", { class: "name" + (on ? " on" : ""), "aria-pressed": String(on), onclick: () => {
+      d.players = on ? d.players.filter(id => id !== p.id) : [...d.players, p.id];
+      haptic();
+      drawMatch();
+    } }, teamOf(m, p.id) && isTraining(m) ? `${TEAM_MARKS[teamOf(m, p.id)]} ${p.name}` : p.name),
+    el("div", { class: "quick" },
+      QUICK.map(c => el("button", { class: "code " + tone(c), "aria-label": `${CODE_NAMES[c]} ${p.name}`, onclick: add(c) }, c)),
+      el("button", { class: "code", "aria-expanded": String(more), "aria-label": `Altri codici ${p.name}`,
+        onclick: () => { screen.more = more ? null : p.id; drawMatch(); } }, more ? "✕" : "…")),
+    mine.length || more ? el("div", { class: "codes chips" },
+      mine.map(([[, c], i]) => el("button", { class: "event " + tone(c), "aria-label": `Togli ${CODE_NAMES[c]} a ${p.name}`,
+        onclick: () => { d.events.splice(i, 1); haptic(); drawMatch(); } }, c + " ✕")),
+      more ? CODES.filter(c => !QUICK.includes(c)).map(c =>
+        el("button", { class: "code " + tone(c), onclick: add(c) }, `${c} · ${CODE_NAMES[c]}`)) : null) : null);
+}
+
+function drawPoint(m) {
+  const d = screen.draft, isNew = screen.n > m.points.length;
+  const present = new Set(m.present);
+  const involved = id => present.has(id) || d.players.includes(id) || d.events.some(e => e[0] === id);
+  const rows = screen.order.map(id => players.find(p => p.id === id)).filter(Boolean);
+  const filter = isTraining(m) && hasTeams(m) ? screen.teamFilter || "all" : "all";
+  const inTeam = p => filter === "all" || teamOf(m, p.id) === filter;
+  const main = (present.size ? rows.filter(p => involved(p.id)) : rows).filter(inTeam);
+  const others = rows.filter(p => !main.includes(p) && inTeam(p));
+  const count = d.players.length;
+
+  const line = el("div", { class: "row" }, ["O", "D"].map(l =>
+    el("button", { class: d.line === l ? "on" : "", "aria-pressed": String(d.line === l),
+      onclick: () => { d.line = l; haptic(); drawMatch(); } }, l === "O" ? "Attacco" : "Difesa")));
+  const puller = el("select", { "aria-label": "Chi ha pullato", onchange: () => { d.puller_id = puller.value ? Number(puller.value) : null; } },
+    el("option", { value: "" }, isTraining(m) ? "Nessuno" : "Nessuno (pullano loro)"),
+    main.concat(others).map(p => el("option", { value: p.id, selected: d.puller_id === p.id }, p.name)));
+  const hang = el("input", { type: "number", step: "0.01", min: "0", max: "20", inputmode: "decimal",
+    placeholder: "Hang-time s", "aria-label": "Hang-time in secondi", value: d.hang_time ?? "",
+    oninput: () => { d.hang_time = hang.value === "" ? null : Number(hang.value.replace(",", ".")); } });
+  const watch = el("button", { class: "fit" + (screen.watch ? " on" : ""), onclick: () => {
+    if (screen.watch) {
+      d.hang_time = Math.round((performance.now() - screen.watch) / 10) / 100;
+      screen.watch = null;
+      haptic("medium");
+    } else {
+      screen.watch = performance.now();
+      haptic();
+    }
+    drawMatch();
+  } }, screen.watch ? "⏹ Stop" : "⏱");
+
+  return el("div", {},
+    history(m),
+    el("div", { class: "row", style: "margin-top:6px" },
+      el("div", { style: "font-weight:600" }, isNew ? `Nuovo punto ${screen.n}` : `Punto ${screen.n}`),
+      isTraining(m) ? el("div", { class: "count" }, `${count} in campo`)
+        : el("div", { class: "count" + (count === LINE_SIZE ? "" : " warn") }, `${count} in linea`)),
+    isTraining(m) ? null : el("h2", {}, "Linea"), isTraining(m) ? null : line,
+    el("h2", {}, "Giocatori"),
+    isTraining(m) && hasTeams(m) ? el("div", { class: "row", style: "margin-bottom:6px" },
+      [["all", "Tutti"], ["light", "○ Chiari"], ["dark", "● Scuri"]].map(([t, label]) =>
+        el("button", { class: filter === t ? "on" : "", "aria-pressed": String(filter === t),
+          onclick: () => { screen.teamFilter = t; haptic(); drawMatch(); } }, label))) : null,
+    el("div", {}, main.map(p => playerRow(m, p))),
+    others.length ? el("details", { class: "others" }, el("summary", {}, `Altri (${others.length})`), others.map(p => playerRow(m, p))) : null,
+    el("h2", {}, "Pull"), puller,
+    el("div", { class: "row", style: "margin-top:8px" }, hang, watch),
+    isNew ? null : el("div", { class: "row", style: "margin-top:12px" },
+      el("button", { class: "link", onclick: () => insertBefore(m) }, "Inserisci un punto prima"),
+      el("button", { class: "link danger", onclick: () => deletePoint(m) }, "Elimina punto")),
+    el("button", { style: "width:100%; margin-top:20px", onclick: () => goStep("summary") }, "🏁 Chiudi partita e vedi le statistiche"),
+    el("div", { class: "outcome" }, isTraining(m)
+      ? el("button", { class: "primary", onclick: () => savePoint(m, null) }, "Salva punto")
+      : [el("button", { class: "them", onclick: () => savePoint(m, false) }, "Punto loro"),
+         el("button", { class: "us", onclick: () => savePoint(m, true) }, "Punto nostro")]));
+}
+
+// --- summary: final score and per-player stats of this match --------------------------------
+function matchStats(m) {
+  const rows = new Map();
+  const row = id => rows.get(id) || rows.set(id, { id, points: 0, M: 0, A: 0, D: 0, err: 0, pm: 0 }).get(id);
+  for (const p of m.points) {
+    for (const id of new Set(p.players)) row(id).points++;
+    for (const [id, c] of p.events) {
+      const r = row(id);
+      if (c in r) r[c]++;
+      if (BAD.has(c)) r.err++;
+      r.pm += WEIGHTS[c] || 0;
+    }
+  }
+  const name = id => (players.find(p => p.id === id) || { name: "?" }).name;
+  return [...rows.values()].map(r => ({ ...r, name: name(r.id) }))
+    .sort((a, b) => b.pm - a.pm || a.name.localeCompare(b.name, "it"));
+}
+
+function drawSummary(m) {
+  const stats = matchStats(m);
+  const signed = n => (n > 0 ? "+" : "") + n;
+  const mark = id => (isTraining(m) && teamOf(m, id) ? TEAM_MARKS[teamOf(m, id)] + " " : "");
+  const close = finished => {
+    m.finished = finished;
+    enqueue({ op: "patch", key: m.key });
+    notify("success");
+    message(finished ? "Partita chiusa" : "Partita riaperta");
+    finished ? drawMatch(true) : goStep("point");
+  };
+  return el("div", {},
+    el("p", { class: "muted" }, `${m.points.length} punti · ${m.present.length} presenti`),
+    stats.length ? el("table", { class: "summary" },
+      el("thead", {}, el("tr", {}, ["Giocatore", "Pt", "M", "A", "D", "Err", "+/-"].map(h => el("th", { scope: "col" }, h)))),
+      el("tbody", {}, stats.map(r => el("tr", {},
+        el("td", {}, mark(r.id) + r.name), el("td", {}, r.points), el("td", {}, r.M), el("td", {}, r.A),
+        el("td", {}, r.D), el("td", {}, r.err), el("td", {}, signed(r.pm))))))
+      : el("p", { class: "muted" }, "Nessun evento segnato."),
+    m.finished
+      ? el("div", { class: "row", style: "margin-top:16px" },
+          el("button", { onclick: () => close(false) }, "Riapri partita"),
+          el("button", { class: "primary", onclick: showList }, "Fine"))
+      : el("div", { class: "row", style: "margin-top:16px" },
+          el("button", { onclick: () => goStep("point") }, "Torna ai punti"),
+          el("button", { class: "primary", onclick: () => close(true) }, "Chiudi partita")));
+}
+
+// ours: true/false for matches, null for trainings (both teams are ours).
+function savePoint(m, ours) {
+  const d = screen.draft, goal = scored(d);
+  if (ours === null && !goal) { notify("error"); message("Chi ha segnato? Tocca M accanto al giocatore", true); return; }
+  if (ours === true && !goal) { notify("error"); message("Chi ha segnato? Tocca M accanto al giocatore", true); return; }
+  if (ours === false && goal) { notify("error"); message("C'è una meta: togli la M o scegli Punto nostro", true); return; }
+  if (d.hang_time != null && !(d.hang_time > 0 && d.hang_time <= 20)) { notify("error"); message("Hang-time tra 0 e 20 s", true); return; }
+  const point = { number: screen.n, line: d.line, players: [...new Set(d.players)], events: d.events,
+                  puller_id: d.puller_id, hang_time: d.hang_time };
+  m.points[screen.n - 1] = point;
+  enqueue({ op: "put", key: m.key, n: screen.n, body: pointBody(point) });
+  notify("success");
+  message(`Punto ${screen.n} salvato`);
+  loadPoint(m, m.points.length + 1);  // on to the next new point, line carried over
+}
+
+function deletePoint(m) {
+  const n = screen.n, removed = m.points.splice(n - 1, 1)[0];
+  renumber(m);
+  enqueue({ op: "delete", key: m.key, n });
+  haptic("medium");
+  loadPoint(m, Math.min(n, m.points.length + 1));
+  toast(`Punto ${n} eliminato`, "Annulla", () => {
+    m.points.splice(n - 1, 0, { ...removed, number: n });
+    renumber(m);
+    enqueue({ op: "insert", key: m.key, n });
+    enqueue({ op: "put", key: m.key, n, body: pointBody(removed) });
+    loadPoint(m, n);
+  });
+}
+
+function insertBefore(m) {
+  const n = screen.n;
+  m.points.splice(n - 1, 0, { number: n, line: null, players: [], events: [], puller_id: null, hang_time: null });
+  renumber(m);
+  enqueue({ op: "insert", key: m.key, n });
+  haptic();
+  loadPoint(m, n);
+}
+
+// --- start --------------------------------------------------------------------------------------
+async function start() {
+  if (tg) { tg.ready(); tg.expand(); }
+  players = (store.players || []).slice().sort(byName);
+  renderStatus();
+  try {
+    players = (await api("GET", "/api/players")).sort(byName);
+    store.players = players;
+    save();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) { authBroken = true; message("Apri l'app da /partita nel bot.", true); }
+    else if (e instanceof ApiError) message(e.message, true);
+    else message("Senza rete: uso i dati salvati sul telefono");
+  }
+  await showList();
+  sync();
+}
+start();
+</script>
+</body>
+</html>

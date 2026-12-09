@@ -27,6 +27,8 @@ from ultimate_bot.features.matches import handlers as matches
 from ultimate_bot.features.pastry import handlers as pastry
 from ultimate_bot.features.roster import handlers as roster
 from ultimate_bot.features.schedule import handlers as schedule
+from ultimate_bot.features.scoring import handlers as scoring
+from ultimate_bot.features.scoring import server as scoring_server
 from ultimate_bot.features.stats import handlers as stats
 from ultimate_bot.features.topics import handlers as topics
 from ultimate_bot.features.weather import handlers as weather
@@ -47,6 +49,7 @@ FEATURES = (
     gym,
     gym_plan,
     matches,
+    scoring,
     stats,
     birthdays,
     pastry,
@@ -77,6 +80,7 @@ PRIVATE_COMMANDS = [
     BotCommand("palestra_correggi", "Coach: correggi check-in palestra"),
     BotCommand("scheda_aggiungi", "Coach: carica la scheda palestra"),
     BotCommand("importa_partite", "Coach: importa il foglio statistiche di gioco"),
+    BotCommand("partita", "Coach: segna le statistiche di una partita"),
     BotCommand("ricorrenti", "Coach: allenamenti ricorrenti"),
     BotCommand("allenamento_extra", "Coach: crea un allenamento extra"),
     BotCommand("modifica_allenamento", "Coach: cambia orario o luogo"),
@@ -114,10 +118,12 @@ async def _post_init(app: App) -> None:
             log.warning("Bot is not admin of group %s: polls/roles may fail", ctx.group_id)
     except TelegramError:
         log.exception("Bot cannot access group %s: check GROUP_CHAT_ID", ctx.group_id)
+    await scoring_server.start(app)
 
 
 async def _post_shutdown(app: App) -> None:
     ctx: AppContext = app.bot_data[APP_KEY]
+    await scoring_server.stop(app)
     await ctx.http.aclose()
 
 

@@ -1,4 +1,5 @@
-"""/start, /registrami (private conversation), group join requests and admin /giocatori."""
+"""/start, /registrami (private conversation), group join requests, admin /giocatori and
+/registrazioni."""
 
 import logging
 from html import escape
@@ -17,6 +18,7 @@ from telegram.ext import (
 from ultimate_bot.config import CONVERSATION_TIMEOUT_SECONDS
 from ultimate_bot.core.admin import require_private_admin
 from ultimate_bot.core.keyboards import callback_ints, player_picker
+from ultimate_bot.core.mention import mention_player
 from ultimate_bot.core.timeutil import fmt_date, today
 from ultimate_bot.core.types import App, Ctx, app_ctx
 from ultimate_bot.db.models import Player
@@ -39,7 +41,7 @@ HELP = (
     "/paste – chi deve portare le paste\n\n"
     "Staff, coach e capitani: /sondaggio\n"
     "Coach e capitani: /stagione /ricorrenti /allenamento_extra /modifica_allenamento "
-    "/annulla_allenamento /presenze /responsabili /palestra_correggi /giocatori "
+    "/annulla_allenamento /presenze /responsabili /palestra_correggi /giocatori /registrazioni "
     "/paste_aggiungi /paste_fatto"
 )
 
@@ -192,6 +194,27 @@ async def cancel(update: Update, context: Ctx) -> int:
     return ConversationHandler.END
 
 
+# --- admin: /registrazioni --------------------------------------------------
+
+
+def registration_report(players: list[Player]) -> str:
+    done = [p for p in players if p.registered]
+    missing = [p for p in players if not p.registered]
+    lines = [f"✅ <b>Registrati ({len(done)})</b>", *(escape(p.full_name) for p in done)]
+    lines += ["", f"❌ <b>Non registrati ({len(missing)})</b>", *map(mention_player, missing)]
+    lines += ["", "<i>Elenco solo chi il bot conosce: chi non ha mai votato o postato non c'è.</i>"]
+    return "\n".join(lines)
+
+
+async def registrations(update: Update, context: Ctx) -> None:
+    if not await require_private_admin(update, context):
+        return
+    async with app_ctx(context).db() as session:
+        players = await service.list_players(session)
+    assert update.effective_message is not None
+    await update.effective_message.reply_text(registration_report(players))
+
+
 # --- admin: /giocatori -------------------------------------------------------
 
 FIELD_LABELS = {"first": "Nome", "last": "Cognome", "birth": "Data di nascita (GG/MM/AAAA)"}
@@ -319,6 +342,7 @@ def register(app: App) -> None:
         CommandHandler("registrami", register_in_group, filters=filters.ChatType.GROUPS)
     )
     app.add_handler(ChatJoinRequestHandler(on_join_request))
+    app.add_handler(CommandHandler("registrazioni", registrations, filters=private))
     app.add_handler(
         ConversationHandler(
             entry_points=[CommandHandler("giocatori", players_list, filters=private)],

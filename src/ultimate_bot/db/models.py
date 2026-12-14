@@ -39,6 +39,8 @@ class Player(Base):
     registered: Mapped[bool] = mapped_column(Boolean, default=False)
     # Coach and staff vote in polls but stay out of attendance stats.
     staff: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Polls closed without an answer since the last pastry penalty (0..MISSED_VOTES_LIMIT-1).
+    missed_votes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # First day the bot knew this player; stats percentages start here.
     joined_on: Mapped[date] = mapped_column(Date)
 
@@ -220,6 +222,8 @@ class EquipmentDuty(Base):
     player_id: Mapped[int] = mapped_column(
         ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
     )
+    # Added by an admin after the poll closed: kept by /responsabili, on top of the picked ones.
+    extra: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 MATCH_TRAINING = "training"

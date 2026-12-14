@@ -11,6 +11,7 @@ from ultimate_bot.core.timeutil import utcnow_naive
 from ultimate_bot.db.models import PastryDuty, Player
 
 BIRTHDAY_REASON = "compleanno"
+MISSED_VOTE_REASON = "sondaggio"
 REASON_MAX = 100
 
 

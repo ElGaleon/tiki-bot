@@ -2,6 +2,7 @@
 
 import asyncio
 import socket
+from datetime import date
 
 import httpx
 
@@ -54,3 +55,42 @@ async def test_server_starts_and_stops_with_the_bot(world: World) -> None:
     assert r.status_code == 401
     await server.stop(world.app)
     assert task.done() and server.SERVER_KEY not in world.app.bot_data
+
+
+TRAINING = "Accesso di tutti i giocatori durante l'allenamento"
+
+
+async def _training_day(world: World) -> None:
+    world.ctx.settings.webapp_base_url = URL
+    await world.setup_topics()
+    await world.register(MARIO)
+    await world.add_recurring("gio 20:00-22:00 Parco Nord")
+    await world.open_day(date(2026, 11, 26))
+
+
+@covers(CAP, TRAINING, "Giocatore durante l'allenamento")
+async def test_player_gets_the_button_during_training(world: World) -> None:
+    await _training_day(world)
+    world.at("2026-11-26 20:30")
+    await world.say(MARIO, "/partita")
+    [button] = world.last_private(MARIO).buttons()
+    assert button["web_app"] == {"url": f"{URL}/app/"}
+
+
+@covers(CAP, TRAINING, "Giocatore fuori orario")
+async def test_player_refused_outside_training(world: World) -> None:
+    await _training_day(world)
+    for moment in ("2026-11-26 15:00", "2026-11-26 23:30"):
+        world.at(moment)
+        await world.say(MARIO, "/partita")
+        reply = world.last_private(MARIO)
+        assert "riservato" in reply.text and not reply.buttons()
+
+
+@covers(CAP, TRAINING, "Allenamento annullato")
+async def test_player_refused_when_training_is_cancelled(world: World) -> None:
+    await _training_day(world)
+    await world.cancel_session("26/11")
+    world.at("2026-11-26 20:30")
+    await world.say(MARIO, "/partita")
+    assert not world.last_private(MARIO).buttons()

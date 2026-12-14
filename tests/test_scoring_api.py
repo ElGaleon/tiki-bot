@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Any
 
 import httpx
@@ -12,7 +12,7 @@ from telegram import Bot
 from tests.conftest import make_player
 from tests.scenarios.coverage import covers
 from tests.test_scoring_auth import NOW, TOKEN, init_data
-from ultimate_bot.config import Settings
+from ultimate_bot.config import TZ, Settings
 from ultimate_bot.core.auth import AdminCache
 from ultimate_bot.core.types import AppContext
 from ultimate_bot.db.base import Base, create_engine, create_sessionmaker
@@ -21,6 +21,7 @@ from ultimate_bot.features.scoring.api import build_api
 
 CAP = "match-scoring"
 ADMIN_TG, PLAYER_TG = 42, 7
+TRAINING = "Accesso di tutti i giocatori durante l'allenamento"
 CID = "0b6a3c3e-1111-4222-8333-444455556666"
 
 
@@ -200,3 +201,62 @@ async def test_training_teams(api: Api) -> None:
     for b in bad:
         assert (await api.call("PUT", f"/api/matches/{mid}/players", json=b)).status_code == 422
     assert (await api.call("GET", f"/api/matches/{mid}")).json()["teams"] == full["teams"]
+
+
+async def test_attendance_default_skips_staff_and_unregistered(api: Api) -> None:
+    """A present coach would make the whole training match be refused on save."""
+    async with api.db.begin() as s:
+        coach = await make_player(s, 90, "Ada", "Coach")
+        coach.staff = True
+        guest = await make_player(s, 91, "Gino", "Ospite", registered=False)
+        for pid in (coach.id, guest.id):
+            s.add(FieldAttendance(session_id=1, player_id=pid, present=True, source=SOURCE_ADMIN))
+    present = (await api.call("GET", "/api/attendance?date=2026-11-10")).json()
+    assert present == [api.players[0]]
+    created = await api.call(
+        "POST",
+        "/api/matches",
+        json={"client_id": CID, "kind": "training", "date": "2026-11-10", "present": present},
+    )
+    assert created.status_code == 200
+
+
+@covers(
+    CAP, "Accesso di tutti i giocatori durante l'allenamento", "Giocatore durante l'allenamento"
+)
+@covers(CAP, TRAINING, "Giocatore fuori orario")
+@covers(
+    CAP,
+    "Accesso di tutti i giocatori durante l'allenamento",
+    "Non registrato durante l'allenamento",
+)
+async def test_players_use_the_api_only_during_training(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with api.db.begin() as s:
+        await make_player(s, PLAYER_TG, "Pia", "Verdi")
+    stranger = 99
+    clock = {"at": datetime(2026, 11, 10, 20, 30, tzinfo=TZ)}  # training 20:00 (no end time)
+    monkeypatch.setattr("ultimate_bot.features.scoring.api.now", lambda: clock["at"])
+    assert (await api.call("GET", "/api/players", user=PLAYER_TG)).status_code == 200
+    assert (await api.call("GET", "/api/players", user=stranger)).status_code == 403
+    clock["at"] = datetime(2026, 11, 10, 19, 30, tzinfo=TZ)  # 30 min before
+    assert (await api.call("GET", "/api/players", user=PLAYER_TG)).status_code == 200
+    clock["at"] = datetime(2026, 11, 10, 23, 5, tzinfo=TZ)  # 3 h after the start
+    assert (await api.call("GET", "/api/players", user=PLAYER_TG)).status_code == 403
+    clock["at"] = datetime(2026, 11, 11, 20, 30, tzinfo=TZ)  # another day
+    assert (await api.call("GET", "/api/players", user=PLAYER_TG)).status_code == 403
+
+
+DIRECT = "Avvio diretto della partita di allenamento"
+
+
+@covers(CAP, DIRECT, "Durante l'allenamento")
+@covers(CAP, DIRECT, "Fuori orario")
+async def test_training_now_flag(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = {"at": datetime(2026, 11, 10, 20, 30, tzinfo=TZ)}
+    monkeypatch.setattr("ultimate_bot.features.scoring.api.now", lambda: clock["at"])
+    on = (await api.call("GET", "/api/training-now")).json()
+    assert on["training"] is True and len(on["date"]) == 10
+    clock["at"] = datetime(2026, 11, 10, 15, 0, tzinfo=TZ)
+    assert (await api.call("GET", "/api/training-now")).json()["training"] is False

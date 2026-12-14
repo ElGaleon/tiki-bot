@@ -1,7 +1,8 @@
 """HTTP API of the match scorer Mini App. Telegram adapter only: parsing, auth, JSON.
 
 Every /api/ request carries `Authorization: tma <initData>`; the sender must be an admin
-of the group at the time of the request. Rules live in `features/matches/service.py`.
+of the group, or a registered player while a field training runs.
+Rules live in `features/matches/service.py`.
 """
 
 import re
@@ -19,7 +20,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 from telegram import Bot
 
-from ultimate_bot.core.timeutil import today
+from ultimate_bot.core.timeutil import now, today
 from ultimate_bot.core.types import AppContext
 from ultimate_bot.db.models import Match
 from ultimate_bot.features.matches import service
@@ -153,6 +154,14 @@ async def players(request: Request, session: AsyncSession) -> Any:
     return [{"id": p.id, "name": p.full_name} for p in await service.scorer_players(session)]
 
 
+async def training_now(request: Request, session: AsyncSession) -> Any:
+    """Whether a field training is on now: the Mini App then starts a training match directly."""
+    return {
+        "training": await service.training_in_progress(session, now()),
+        "date": today().isoformat(),
+    }
+
+
 async def attendance(request: Request, session: AsyncSession) -> Any:
     return await service.training_present(session, _day(request.query_params.get("date")))
 
@@ -244,9 +253,12 @@ def build_api(ctx: AppContext, bot: Bot, clock: Callable[[], float] = time.time)
             user_id = verify_init_data(init_data, token, clock())
         except InitDataError as err:
             raise HTTPException(401, "Riapri l'app da /partita") from err
-        if not await ctx.admins.is_admin(bot, user_id):
-            raise HTTPException(403, "Riservato a coach e capitani")
-        return user_id
+        if await ctx.admins.is_admin(bot, user_id):
+            return user_id
+        async with ctx.db() as session:
+            if await service.can_score_at_training(session, user_id, now()):
+                return user_id
+        raise HTTPException(403, "Riservato a coach e capitani, o a tutti durante l'allenamento")
 
     def endpoint(handler: Handler) -> Callable[[Request], Awaitable[Response]]:
         async def run(request: Request) -> Response:
@@ -276,6 +288,7 @@ def build_api(ctx: AppContext, bot: Bot, clock: Callable[[], float] = time.time)
             Route("/app", to_index),
             Route("/app/", index),
             Route("/api/players", endpoint(players)),
+            Route("/api/training-now", endpoint(training_now)),
             Route("/api/attendance", endpoint(attendance)),
             Route("/api/matches", endpoint(list_matches)),
             Route("/api/matches", endpoint(create_match), methods=["POST"]),

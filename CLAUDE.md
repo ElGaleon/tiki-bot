@@ -47,6 +47,7 @@ docker compose logs -f bot               # follow logs
 - Coach/captain = admin of the configured group (`getChatAdministrators`, cached 5 min). Admin actions run in private chat and re-check admin on every callback.
 - The bot only acts in `GROUP_CHAT_ID` and private chats; ignore every other chat.
 - Field poll: native, non-anonymous, options Presente/Assente, opens 16:00 the day before, ping 13:00, closes 15:00 on the day. Carpool message stays at 07:00 on the day. Admin corrections beat poll answers. Non-voters count as absent.
+- Missed votes: non-staff players without an answer when the field poll closes get a strike (`players.missed_votes`); at `MISSED_VOTES_LIMIT` they go on the pastry list (reason "sondaggio") and the counter resets. An admin adding an unanswered player after the close adds them to the equipment duty as `extra` (kept by `/responsabili`).
 - Gym: one check-in per player per Rome day from a non-forwarded photo in the gym topic. Weekly target 2, capped at 100% per ISO week. Leaderboard uses absolute counts.
 - Monthly winners: max absolute count, ties all win, nobody if max is 0.
 

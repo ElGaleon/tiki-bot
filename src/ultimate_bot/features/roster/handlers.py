@@ -41,7 +41,8 @@ HELP = (
     "/paste – chi deve portare le paste\n\n"
     "Staff, coach e capitani: /sondaggio\n"
     "Coach e capitani: /stagione /ricorrenti /allenamento_extra /modifica_allenamento "
-    "/annulla_allenamento /presenze /responsabili /palestra_correggi /giocatori /registrazioni "
+    "/annulla_allenamento /presenze /responsabili /responsabile_extra /palestra_correggi "
+    "/giocatori /registrazioni "
     "/paste_aggiungi /paste_fatto"
 )
 

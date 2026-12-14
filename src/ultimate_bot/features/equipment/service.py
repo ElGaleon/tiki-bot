@@ -57,7 +57,8 @@ async def assign(
         return []
     # Staff never carries the equipment: only athletes are candidates.
     athletes = {p.id for p in await roster.athletes(session)}
-    present = await attendance.present_ids(session, training.id) & athletes
+    extras = await extra_ids(session, training.id)
+    present = await attendance.present_ids(session, training.id) & athletes - extras
     if not present:
         return []
     day = training.date
@@ -78,12 +79,48 @@ async def assign(
     return list(players.scalars())
 
 
+async def extra_ids(session: AsyncSession, session_id: int) -> set[int]:
+    result = await session.execute(
+        select(EquipmentDuty.player_id).where(
+            EquipmentDuty.session_id == session_id, EquipmentDuty.extra.is_(True)
+        )
+    )
+    return set(result.scalars())
+
+
+async def on_duty(session: AsyncSession, session_id: int) -> list[Player]:
+    result = await session.execute(
+        select(Player)
+        .join(EquipmentDuty, EquipmentDuty.player_id == Player.id)
+        .where(EquipmentDuty.session_id == session_id)
+        .order_by(*BY_SURNAME)
+    )
+    return list(result.scalars())
+
+
 async def reassign(
     session: AsyncSession, training: Session, rng: random.Random | None = None
 ) -> list[Player]:
-    """Drop the stored duty of `training` and pick again from who is present now."""
-    await session.execute(delete(EquipmentDuty).where(EquipmentDuty.session_id == training.id))
-    return await assign(session, training, rng)
+    """Pick again from who is present now, keeping the extras. Returns everyone on duty."""
+    await session.execute(
+        delete(EquipmentDuty).where(
+            EquipmentDuty.session_id == training.id, EquipmentDuty.extra.is_(False)
+        )
+    )
+    await assign(session, training, rng)
+    return await on_duty(session, training.id)
+
+
+async def add_extra(session: AsyncSession, training: Session, player_id: int) -> Player | None:
+    """Put a late-added player on duty on top of the picked ones. None if not eligible."""
+    player = await session.get(Player, player_id)
+    if player is None or player.staff or training.status != SESSION_SCHEDULED:
+        return None
+    if await session.get(EquipmentDuty, (training.id, player_id)) is not None:
+        return None
+    session.add(EquipmentDuty(session_id=training.id, player_id=player_id, extra=True))
+    await session.flush()
+    return player
 
 
 async def last_held(session: AsyncSession, today: date, days: int = 30) -> Session | None:
@@ -110,4 +147,12 @@ def duty_text(training: Session, mentions: list[str], updated: bool = False) -> 
         f"🎒 <b>{title}</b> per l'allenamento {when}delle {fmt_time(training.start_time)}: "
         f"{', '.join(mentions)}\n\n<b>Compiti responsabili materiale</b>\n"
         + "\n".join(f"- {duty}" for duty in DUTIES)
+    )
+
+
+def extra_text(training: Session, mention: str) -> str:
+    """Group message for a player an admin added after the poll closed."""
+    return (
+        f"🎒 {mention} è stato aggiunto ai <b>responsabili materiale</b> per l'allenamento "
+        f"delle {fmt_time(training.start_time)}: si è segnato in ritardo."
     )

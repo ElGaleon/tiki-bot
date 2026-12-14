@@ -10,9 +10,11 @@ from ultimate_bot.core.admin import require_private_admin, require_private_staff
 from ultimate_bot.core.keyboards import callback_ints, grid
 from ultimate_bot.core.timeutil import WEEKDAYS_IT, fmt_date, fmt_time_range, today
 from ultimate_bot.core.types import App, Ctx, app_ctx
-from ultimate_bot.db.models import Player
+from ultimate_bot.db.models import FieldAttendance, Player
 from ultimate_bot.db.models import TrainingSession as Session
 from ultimate_bot.features.carpool import jobs as carpool
+from ultimate_bot.features.equipment import handlers as equipment_handlers
+from ultimate_bot.features.equipment import service as equipment
 from ultimate_bot.features.field_attendance import jobs, service
 from ultimate_bot.features.roster import service as roster
 from ultimate_bot.features.schedule import service as schedule
@@ -100,12 +102,20 @@ async def toggle(update: Update, context: Ctx) -> None:
     if not await require_private_admin(update, context):
         return
     session_id, player_id = callback_ints(query.data)
-    async with app_ctx(context).db.begin() as db:
+    ctx = app_ctx(context)
+    async with ctx.db.begin() as db:
+        answered = await db.get(FieldAttendance, (session_id, player_id)) is not None
         present = await service.toggle_admin(db, session_id, player_id, update.effective_user.id)
+        training = await db.get(Session, session_id)
+        extra = None
+        if present and not answered and training is not None and training.poll_closed:
+            extra = await equipment.add_extra(db, training, player_id)
     await query.answer("Presente ✅" if present else "Assente ❌")
     await query.edit_message_reply_markup(await _attendance_keyboard(context, session_id))
+    if extra is not None and training is not None:
+        await equipment_handlers.announce_extra(ctx, context.bot, training, extra)
     if not present:
-        await carpool.on_absent(app_ctx(context), context.bot, session_id, player_id)
+        await carpool.on_absent(ctx, context.bot, session_id, player_id)
 
 
 def _names(label: str, players: list[Player]) -> str:

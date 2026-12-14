@@ -5,14 +5,20 @@ import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from html import escape
 from statistics import mean
 
 from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ultimate_bot.config import EVENT_WEIGHTS
+from ultimate_bot.config import (
+    DEFAULT_TRAINING_LENGTH,
+    EVENT_WEIGHTS,
+    SCORER_OPEN_AFTER,
+    SCORER_OPEN_BEFORE,
+    TZ,
+)
 from ultimate_bot.db.models import (
     LINE_DEFENSE,
     LINE_OFFENSE,
@@ -497,7 +503,10 @@ async def present_players(session: AsyncSession, match_id: int) -> list[int]:
 
 
 async def training_present(session: AsyncSession, day: date) -> list[int]:
-    """Players marked present at the field trainings of `day`: the Mini App's default."""
+    """Registered non-staff players marked present at the field trainings of `day`.
+
+    The Mini App's default: anyone else would be refused when the match is saved.
+    """
     rows = await session.execute(
         select(FieldAttendance.player_id)
         .join(TrainingSession, TrainingSession.id == FieldAttendance.session_id)
@@ -507,7 +516,8 @@ async def training_present(session: AsyncSession, day: date) -> list[int]:
             FieldAttendance.present.is_(True),
         )
     )
-    return sorted(set(rows.scalars()))
+    eligible = {p.id for p in await scorer_players(session)}
+    return sorted(set(rows.scalars()) & eligible)
 
 
 async def _point_count(session: AsyncSession, match_id: int) -> int:
@@ -575,3 +585,34 @@ async def insert_point(session: AsyncSession, match_id: int, number: int) -> Non
     await _shift(session, match_id, number, 1)
     session.add(MatchPoint(match_id=match_id, number=number))
     await session.flush()
+
+
+async def training_in_progress(session: AsyncSession, at: datetime) -> bool:
+    """True around a scheduled field training of `at`'s day (see SCORER_OPEN_BEFORE/AFTER).
+
+    shortcut: a window running past midnight is not carried to the next day, fine for evening
+    trainings; extend to the previous day if a training ever ends after 23:00.
+    """
+    result = await session.execute(
+        select(TrainingSession).where(
+            TrainingSession.date == at.date(), TrainingSession.status == SESSION_SCHEDULED
+        )
+    )
+    for training in result.scalars():
+        start = datetime.combine(training.date, training.start_time, tzinfo=TZ)
+        end = (
+            datetime.combine(training.date, training.end_time, tzinfo=TZ)
+            if training.end_time
+            else start + DEFAULT_TRAINING_LENGTH
+        )
+        if start - SCORER_OPEN_BEFORE <= at <= end + SCORER_OPEN_AFTER:
+            return True
+    return False
+
+
+async def can_score_at_training(session: AsyncSession, telegram_user_id: int, at: datetime) -> bool:
+    """Registered players may use the scorer during a training; admins are checked elsewhere."""
+    registered = await session.scalar(
+        select(Player.registered).where(Player.telegram_user_id == telegram_user_id)
+    )
+    return bool(registered) and await training_in_progress(session, at)

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from telegram import Bot
 from telegram.error import BadRequest, TelegramError
 
-from ultimate_bot.config import POLL_CLOSE_AT, POLL_OPEN_AT, TZ
+from ultimate_bot.config import MISSED_VOTES_LIMIT, POLL_CLOSE_AT, POLL_OPEN_AT, TZ
 from ultimate_bot.core.mention import mention_player
 from ultimate_bot.core.timeutil import fmt_time, fmt_time_range, now, today
 from ultimate_bot.core.training_text import training_lines
@@ -107,6 +107,19 @@ async def publish_poll(ctx: AppContext, bot: Bot, session_id: int) -> bool:
     return True
 
 
+def missed_votes_text(missed: list[service.MissedVote]) -> str:
+    names = ", ".join(
+        f"{mention_player(m.player)} ({MISSED_VOTES_LIMIT if m.penalized else m.strikes}"
+        f"/{MISSED_VOTES_LIMIT})"
+        for m in missed
+    )
+    lines = [f"⏰ Nessun voto entro le {fmt_time(POLL_CLOSE_AT)}: {names}"]
+    penalized = [mention_player(m.player) for m in missed if m.penalized]
+    if penalized:
+        lines.append(f"🧁 Tre mancate risposte, passano alla lista paste: {', '.join(penalized)}")
+    return "\n".join(lines)
+
+
 async def close_poll(ctx: AppContext, bot: Bot, session_id: int) -> None:
     # Duty is chosen in the closing transaction, so a restart never picks twice.
     async with ctx.db.begin() as db:
@@ -116,7 +129,8 @@ async def close_poll(ctx: AppContext, bot: Bot, session_id: int) -> None:
         training.poll_closed = True
         message_id = training.poll_message_id
         duty = [mention_player(p) for p in await equipment.assign(db, training)]
-        target = await topics.get_topic(db, topics.CAMPO) if duty else None
+        missed = await service.apply_missed_votes(db, training, today())
+        target = await topics.get_topic(db, topics.CAMPO) if duty or missed else None
     if message_id is not None:
         try:
             await bot.stop_poll(ctx.group_id, message_id)
@@ -137,6 +151,17 @@ async def close_poll(ctx: AppContext, bot: Bot, session_id: int) -> None:
             )
         except TelegramError:
             log.exception("Cannot send equipment duty for session %s", session_id)
+    if target is not None and missed:
+        try:
+            await bot.send_message(
+                ctx.group_id,
+                missed_votes_text(missed),
+                message_thread_id=target.thread_id,
+                reply_to_message_id=message_id,
+                allow_sending_without_reply=True,
+            )
+        except TelegramError:
+            log.exception("Cannot send missed votes for session %s", session_id)
 
 
 async def open_due_polls(ctx: AppContext, bot: Bot) -> None:

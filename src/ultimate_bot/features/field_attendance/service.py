@@ -2,10 +2,12 @@
 
 from collections.abc import Sequence
 from datetime import date
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ultimate_bot.config import MISSED_VOTES_LIMIT
 from ultimate_bot.core.timeutil import utcnow_naive
 from ultimate_bot.db.models import (
     BY_SURNAME,
@@ -16,6 +18,7 @@ from ultimate_bot.db.models import (
     Player,
 )
 from ultimate_bot.db.models import TrainingSession as Session
+from ultimate_bot.features.pastry import service as pastry
 
 OPTIONS = ("✅ Presente", "❌ Assente")
 PRESENT_OPTION = 0
@@ -85,6 +88,31 @@ async def non_voters(session: AsyncSession, session_id: int) -> list[Player]:
         .order_by(*BY_SURNAME)
     )
     return list(result.scalars())
+
+
+class MissedVote(NamedTuple):
+    player: Player
+    strikes: int  # strikes after this poll; 0 when the pastry penalty was just assigned
+    penalized: bool
+
+
+async def apply_missed_votes(
+    session: AsyncSession, training: Session, today: date
+) -> list[MissedVote]:
+    """Give a strike to every non-voter of a closing session; the last one costs pastries.
+
+    Call once, in the transaction that sets `poll_closed`. Cancelled sessions give no strikes.
+    """
+    if training.status != SESSION_SCHEDULED:
+        return []
+    result = []
+    for player in await non_voters(session, training.id):
+        penalized = player.missed_votes + 1 >= MISSED_VOTES_LIMIT
+        player.missed_votes = 0 if penalized else player.missed_votes + 1
+        if penalized:
+            await pastry.add(session, player.id, pastry.MISSED_VOTE_REASON, today, None)
+        result.append(MissedVote(player, player.missed_votes, penalized))
+    return result
 
 
 async def needing_poll(session: AsyncSession, day: date) -> list[Session]:

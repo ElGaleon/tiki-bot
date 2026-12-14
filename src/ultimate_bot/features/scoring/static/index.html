@@ -13,31 +13,52 @@
     --accent: var(--tg-theme-button-color, #2a78d6);
     --accent-text: var(--tg-theme-button-text-color, #fff);
     --card: var(--tg-theme-secondary-bg-color, #f2f3f5);
-    --good: #2e9e5b;
-    --danger: #d64545;
-    --warn: #c77c00;
+    --good: #1f7a44;
+    --danger: #b93636;
+    --warn: #b86e00;
+    --good-ink: color-mix(in srgb, var(--good) 55%, var(--text));
+    --bad-ink: color-mix(in srgb, var(--danger) 55%, var(--text));
+    --line: color-mix(in srgb, var(--hint) 28%, transparent);
+    /* Shirt colours are literal, not themed: a light team must look light in a dark theme too. */
+    --shirt-light: #f3efe6;
+    --shirt-light-ink: #1c1c1c;
+    --shirt-dark: #262626;
+    --shirt-dark-ink: #fff;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 12px 12px 170px; background: var(--bg); color: var(--text);
+  html { -webkit-text-size-adjust: 100%; accent-color: var(--accent); }
+  ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  body { margin: 0; padding: 12px 12px calc(170px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text);
          font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   h1 { font-size: 19px; margin: 4px 0 12px; }
   h2 { font-size: 13px; margin: 18px 0 8px; color: var(--hint); font-weight: 600;
        text-transform: uppercase; letter-spacing: .03em; }
   button, select, input { font: inherit; color: inherit; }
   button { border: 0; border-radius: 10px; padding: 10px 12px; min-height: 44px; background: var(--card);
-           cursor: pointer; touch-action: manipulation; }
+           cursor: pointer; touch-action: manipulation; transition: transform .08s ease-out, background-color .12s; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .score, .history, table.summary, .count { font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active:not(:disabled) { transform: none; } }
   button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
   button.link { background: none; color: var(--accent); padding: 10px 6px; }
-  button.link.danger { color: var(--danger); }
+  button.link.danger { color: var(--bad-ink); }
   button.on { background: var(--accent); color: var(--accent-text); }
   button:disabled { opacity: .45; }
-  input, select { width: 100%; min-height: 44px; padding: 10px; border-radius: 10px;
-                  border: 1px solid var(--card); background: var(--bg); }
+  input, select { width: 100%; min-height: 44px; padding: 10px; border-radius: 10px; font-size: 16px;
+                  border: 1px solid var(--line); background: var(--bg); caret-color: var(--accent); }
   label { display: block; margin: 10px 0 4px; color: var(--hint); font-size: 13px; }
   .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; }
   .row > .fit { flex: 0 0 auto; }
-  .list button { width: 100%; text-align: left; margin: 6px 0; }
+  .list { border-top: 1px solid var(--line); }
+  .list .match { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px;
+                 padding: 8px 0; border-radius: 0; background: none; text-align: left; border-bottom: 1px solid var(--line); }
+  .match .title { font-weight: 600; }
+  .match .meta { color: var(--hint); font-size: 13px; }
+  .match .meta .unsent { color: var(--warn); font-weight: 600; }
+  .match .meta .live { color: var(--accent); font-weight: 600; }
+  .match .result { flex: none; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .muted { color: var(--hint); font-size: 13px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .header { display: flex; align-items: center; gap: 8px; }
@@ -51,39 +72,77 @@
   .count { font-size: 13px; color: var(--hint); text-align: right; }
   .count.warn { color: var(--warn); font-weight: 600; }
   .player { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center;
-            padding: 5px 0; border-bottom: 1px solid var(--card); }
-  .player .name { text-align: left; }
+            padding: 5px 0; border-bottom: 1px solid var(--line); }
+  .player .name { text-align: left; background: none; padding-left: 4px; color: var(--hint); }
+  .player .name.on { color: var(--text); font-weight: 600; }
+  .player .name.on::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                             background: var(--accent); margin-right: 8px; }
   .quick { display: flex; gap: 4px; }
   .code { min-width: 44px; padding: 8px; font-weight: 600; }
   .codes { grid-column: 1 / -1; }
-  .good { background: color-mix(in srgb, var(--good) 16%, var(--bg)); color: var(--good); }
-  .bad { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); }
+  .good { background: color-mix(in srgb, var(--good) 16%, var(--bg)); color: var(--good-ink); }
+  .bad { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--bad-ink); }
   .event { padding: 6px 10px; min-height: 36px; font-weight: 600; }
   .event.good { background: var(--good); color: #fff; }
   .event.bad { background: var(--danger); color: #fff; }
   .event.neutral { background: var(--hint); color: #fff; }
   details.others summary { padding: 12px 0; color: var(--hint); cursor: pointer; }
-  .outcome { position: fixed; left: 0; right: 0; bottom: 40px; padding: 8px 12px; background: var(--bg);
+  .outcome { position: fixed; left: 0; right: 0; bottom: calc(40px + env(safe-area-inset-bottom)); padding: 8px 12px; background: var(--bg);
              display: flex; gap: 8px; box-shadow: 0 -1px 0 var(--card); }
   .outcome button { flex: 1; min-height: 52px; font-weight: 700; font-size: 16px; }
   .outcome .us { background: var(--good); color: #fff; }
   .outcome .them { background: var(--danger); color: #fff; }
-  #status { position: fixed; left: 0; right: 0; bottom: 0; height: 40px; padding: 0 14px;
+  #status { position: fixed; left: 0; right: 0; bottom: 0; height: calc(40px + env(safe-area-inset-bottom));
+            padding: 0 14px env(safe-area-inset-bottom);
             background: var(--card); font-size: 13px; display: flex; align-items: center;
             justify-content: space-between; gap: 8px; }
+  #pending::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                     background: var(--good); margin-right: 8px; }
   #pending.waiting { color: var(--warn); font-weight: 600; }
-  #message.error { color: var(--danger); }
-  #toast { position: fixed; left: 12px; right: 12px; bottom: 120px; padding: 6px 6px 6px 14px;
+  #pending.waiting::before { background: var(--warn); }
+  #message.error { color: var(--bad-ink); font-weight: 600; }
+  #toast { position: fixed; left: 12px; right: 12px; bottom: calc(120px + env(safe-area-inset-bottom)); padding: 6px 6px 6px 14px;
            border-radius: 12px; background: var(--text); color: var(--bg); display: flex;
            align-items: center; justify-content: space-between; gap: 8px; }
   #toast button { background: none; color: inherit; font-weight: 700; }
-  .team-light { background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 2px var(--hint); }
-  .team-dark { background: #2b2b2b; color: #fff; }
-  .history .team-light { box-shadow: inset 0 0 0 2px var(--hint); }
+  .team-light { background: var(--shirt-light); color: var(--shirt-light-ink); box-shadow: inset 0 0 0 1.5px #b9b2a2; }
+  .team-dark { background: var(--shirt-dark); color: var(--shirt-dark-ink); box-shadow: inset 0 0 0 1.5px #6b6b6b; }
+  .history .team-light { box-shadow: inset 0 0 0 1.5px #b9b2a2; }
+  /* Present step of a training: a plain list, the team chosen per row. */
+  .sticky { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 2px 0 8px; }
+  .summary-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .summary-line .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .swatch.light { background: var(--shirt-light); box-shadow: inset 0 0 0 1.5px #b9b2a2; }
+  .swatch.dark { background: var(--shirt-dark); }
+  .summary-line .todo.on { color: var(--warn); font-weight: 600; }
+  .roster-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .roster-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .roster-row .name small { display: block; font-size: 12px; color: var(--warn); font-weight: 600; }
+  .roster-row.out .name { color: var(--hint); }
+  .seg { display: flex; flex: none; }
+  .seg button { min-height: 44px; min-width: 58px; padding: 6px 4px; font-size: 13px; border-radius: 0; background: none;
+                color: var(--hint); box-shadow: inset 0 0 0 1px var(--line); margin-left: -1px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button[aria-pressed="true"] { color: var(--text); font-weight: 600; position: relative; }
+  .seg button.light[aria-pressed="true"] { background: var(--shirt-light); color: var(--shirt-light-ink); box-shadow: inset 0 0 0 1.5px #b9b2a2; }
+  .seg button.dark[aria-pressed="true"] { background: var(--shirt-dark); color: var(--shirt-dark-ink); }
+  .seg button.none[aria-pressed="true"] { background: var(--card); }
+  .seg.wide { display: flex; width: 100%; }
+  .seg.wide button { flex: 1; }
+  .seg button.team-light[aria-pressed="true"] { background: var(--shirt-light); color: var(--shirt-light-ink); box-shadow: inset 0 0 0 1.5px #b9b2a2; }
+  .seg button.team-dark[aria-pressed="true"] { background: var(--shirt-dark); color: var(--shirt-dark-ink); }
+  .seg button.on[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .stopwatch { display: flex; align-items: center; justify-content: center; min-height: 44px; min-width: 0;
+               border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent);
+               font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .legend { color: var(--hint); font-size: 13px; margin: 2px 0 6px; }
   .step { color: var(--hint); font-size: 13px; margin: 2px 0 10px; }
   table.summary { width: 100%; border-collapse: collapse; font-size: 14px; }
   table.summary th, table.summary td { padding: 8px 4px; text-align: right; border-bottom: 1px solid var(--card); }
   table.summary th:first-child, table.summary td:first-child { text-align: left; }
+  table.summary td.zero { color: var(--hint); }
   table.summary th { color: var(--hint); font-weight: 600; font-size: 12px; }
   .hidden { display: none !important; }
 </style>
@@ -99,7 +158,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const STORE = "scorer.v1";
 const KINDS = { training: "Allenamento", tournament: "Torneo", friendly: "Amichevole" };
 const CODES = ["M", "A", "D", "S", "F", "ES", "R", "E", "EG"];
-const QUICK = ["M", "A", "D"];
+const QUICK = ["M", "A", "E"];  // the most frequent: one tap; the rest behind "…"
 const CODE_NAMES = { M: "Meta", A: "Assist", D: "Difesa", S: "Stella", F: "Pull fuori",
   ES: "Errore salvato", R: "Drop", E: "Errore", EG: "Errore grave" };
 const GOOD = new Set(["M", "A", "D", "S"]), BAD = new Set(["ES", "R", "E", "EG"]);
@@ -111,6 +170,7 @@ const STEPS = { settings: "Passo 1 di 3 · Partita", present: "Passo 2 di 3 · P
 let store = load();
 let players = [];            // [{id, name}], sorted by name ("Cognome Nome")
 let screen = { name: "list" };
+let trainingNow = null;       // {date}: set while a field training is on, so a match is a training one
 
 function load() {
   try {
@@ -185,12 +245,23 @@ function enqueue(op) {
   sync();
 }
 
+// Players the server accepts: a stale or hand-edited list must not get the whole match refused.
+function knownPresent(m) {
+  return players.length ? m.present.filter(id => players.some(p => p.id === id)) : m.present;
+}
+function knownTeams(m, present) {
+  return Object.fromEntries(Object.entries(m.teams || {}).filter(([id]) => present.includes(Number(id))));
+}
+
 function pathFor(op) {
   const m = store.matches[op.key];
   if (!m || m.id == null) return null;       // created offline: wait for its create
   const base = "/api/matches/" + m.id;
   switch (op.op) {
-    case "players": return ["PUT", base + "/players", { players: m.present, teams: m.teams || {} }];
+    case "players": {
+      const present = knownPresent(m);
+      return ["PUT", base + "/players", { players: present, teams: knownTeams(m, present) }];
+    }
     case "patch": return ["PATCH", base, { kind: m.kind, date: m.date, tournament: m.tournament,
                                            opponent: m.opponent, finished: m.finished }];
     case "put": return ["PUT", base + "/points/" + op.n, op.body];
@@ -209,7 +280,7 @@ async function sync() {
       if (op.op === "create") {
         const m = store.matches[op.key];
         req = ["POST", "/api/matches", { client_id: m.client_id, kind: m.kind, date: m.date,
-          tournament: m.tournament, opponent: m.opponent, present: m.present }];
+          tournament: m.tournament, opponent: m.opponent, present: knownPresent(m) }];
       } else {
         req = pathFor(op);
         if (!req) { store.queue.shift(); save(); continue; }  // its match is gone
@@ -223,6 +294,7 @@ async function sync() {
       } catch (e) {
         if (e instanceof NetworkError) { scheduleRetry(); return; }
         if (e.status === 401) { authBroken = true; message("Sessione scaduta: chiudi e riapri da /partita. Le modifiche restano qui.", true); return; }
+        if (e.status === 403) { authBroken = true; message("Non autorizzato: fuori dall'allenamento solo coach e capitani. Le modifiche restano qui.", true); return; }
         store.queue.shift();  // rejected for good (4xx): show it and go on with the rest
         save();
         message("Non salvato: " + e.message, true);
@@ -240,6 +312,19 @@ function scheduleRetry() {
 }
 window.addEventListener("online", () => { retryDelay = 2000; sync(); });
 
+// A match that never reached the server (its create was refused and dropped, so its edits were
+// too) is sent again in full from the phone's copy.
+function requeueUnsent() {
+  for (const m of Object.values(store.matches)) {
+    if (m.id != null || store.queue.some(op => op.key === m.key)) continue;
+    store.queue.push({ op: "create", key: m.key });
+    if (isTraining(m) && m.present.length) store.queue.push({ op: "players", key: m.key });
+    (m.points || []).forEach((p, i) => store.queue.push({ op: "put", key: m.key, n: i + 1, body: pointBody(p) }));
+    if (m.finished) store.queue.push({ op: "patch", key: m.key });
+  }
+  save();
+}
+
 // --- status bar and toast -----------------------------------------------------------------
 let messageTimer = null, toastTimer = null;
 function message(text, error = false) {
@@ -251,7 +336,7 @@ function message(text, error = false) {
 }
 function renderStatus() {
   const n = store.queue.length, node = document.getElementById("pending");
-  node.textContent = n ? `⏳ ${n} in attesa di invio` : "✅ Tutto salvato";
+  node.textContent = n ? `${n} in attesa di invio` : "Tutto salvato";
   node.classList.toggle("waiting", n > 0);
 }
 function toast(text, actionLabel, action) {
@@ -295,6 +380,15 @@ function pointTeam(m, p) {  // team of the scorer of a training point
   const goal = p.events.find(([, c]) => c === "M");
   return goal ? teamOf(m, goal[0]) : undefined;
 }
+// Training: who attacks point n. The first point is chosen before starting (kept on this phone);
+// then the team that did not score attacks, because the scorers pull.
+const other = t => (t === "light" ? "dark" : "light");
+function attackTeam(m, n) {
+  const start = (store.starts || {})[m.key];
+  if (!start) return null;
+  for (let i = n - 2; i >= 0; i--) { const t = pointTeam(m, m.points[i]); if (t) return other(t); }
+  return start;
+}
 function scoreText(m) {
   if (!isTraining(m)) return score(m).join(" – ");
   if (!hasTeams(m)) return `${m.points.length} punti`;
@@ -309,7 +403,7 @@ function score(m) {
   return [us, pts.length - us];
 }
 function render(top, ...nodes) {
-  document.getElementById("app").replaceChildren(...nodes);
+  document.getElementById("app").replaceChildren(...nodes.filter(Boolean));  // a null node would print "null"
   if (top) window.scrollTo(0, 0);
 }
 function renumber(m) { m.points.forEach((p, i) => { p.number = i + 1; }); }
@@ -337,20 +431,47 @@ async function showList() {
   } catch (e) { if (!(e instanceof NetworkError)) message(e.message, true); }
 }
 
+function listScore(m) {
+  if (!m.points || !m.points.length) return "–";
+  if (isTraining(m)) {
+    if (!hasTeams(m)) return "–";
+    const won = m.points.map(p => pointTeam(m, p));
+    return `${won.filter(t => t === "light").length}–${won.filter(t => t === "dark").length}`;
+  }
+  return score(m).join("–");
+}
+
 function drawList() {
   const matches = Object.values(store.matches)
     .sort((a, b) => b.date.localeCompare(a.date) || (b.id || 1e9) - (a.id || 1e9));
   render(true,
     el("h1", {}, "Statistiche partita"),
-    el("button", { class: "primary", onclick: showNew, style: "width:100%" }, "➕ Nuova partita"),
+    trainingNow
+      ? el("div", {},
+          el("button", { class: "primary", onclick: startTodaysTraining, style: "width:100%" }, "Partita di allenamento"),
+          el("button", { class: "link", onclick: showNew, style: "width:100%" }, "Altro tipo di partita"))
+      : el("button", { class: "primary", onclick: showNew, style: "width:100%" }, "Nuova partita"),
     el("h2", {}, "Partite recenti"),
     el("div", { class: "list" }, matches.length ? matches.map(m =>
-      el("button", { onclick: () => openMatch(m.key) },
-        el("div", {}, `${fmtDate(m.date)} · ${matchLabel(m)}`),
-        el("div", { class: "muted" }, m.points ? (isTraining(m) ? scoreText(m) : `${score(m).join("–")} · ${m.points.length} punti`) : (m.finished ? "finita" : "in corso"),
-          m.finished && m.points ? " · finita" : "", m.id == null ? " · non ancora inviata" : ""))
+      el("button", { class: "match", onclick: () => openMatch(m.key) },
+        el("div", {},
+          el("div", { class: "title" }, matchLabel(m)),
+          el("div", { class: "meta" }, fmtDate(m.date),
+            m.points ? ` · ${m.points.length} punti` : "",
+            m.finished ? " · finita" : el("span", { class: "live" }, " · in corso"),
+            m.id == null ? el("span", { class: "unsent" }, " · da inviare") : null)),
+        el("div", { class: "result" }, listScore(m)))
     ) : el("p", { class: "muted" }, "Nessuna partita."))
   );
+}
+
+// During a training everything starts from "Partita di allenamento": today's match is reopened
+// if it already exists, otherwise created on the spot, ready for the teams.
+function startTodaysTraining() {
+  const date = trainingNow.date;
+  const existing = Object.values(store.matches).find(m => m.kind === "training" && m.date === date);
+  if (existing) { openMatch(existing.key, !existing.points || !existing.points.length); return; }
+  createMatch("training", date, "", "");
 }
 
 // --- new match --------------------------------------------------------------------------------
@@ -450,63 +571,88 @@ function goStep(tab) {
 }
 
 // --- present players ----------------------------------------------------------------------------
+// Training: one row per player with a visible choice, Chiari / Scuri / Assente.
+// Other kinds: a plain present / absent chip per player.
 function drawPresent(m) {
   const present = new Set(m.present);
   const training = isTraining(m);
   const teams = m.teams || (m.teams = {});
-  const counts = el("p", { class: "muted" });
-  const paint = () => {
-    for (const c of chips) {
-      const on = present.has(c.playerId), team = on && training ? teams[c.playerId] : undefined;
-      c.classList.toggle("on", on && !team);
-      c.classList.toggle("team-light", team === "light");
-      c.classList.toggle("team-dark", team === "dark");
-      c.textContent = (team ? TEAM_MARKS[team] + " " : "") + c.playerName;
-      c.setAttribute("aria-pressed", String(on));
-      c.setAttribute("aria-label", c.playerName + (team ? `, ${TEAM_NAMES[team]}` : on ? ", presente" : ""));
-    }
-    if (training) {
-      const n = t => m.present.filter(id => teams[id] === t).length;
-      const none = m.present.filter(id => !teams[id]).length;
-      counts.textContent = `○ Chiari ${n("light")} · ● Scuri ${n("dark")}` + (none ? ` · senza squadra ${none}` : "");
-    }
-  };
-  const chips = [...players].sort(byName).map(p => {
-    const chip = el("button", { "data-name": p.name.toLowerCase(), onclick: () => {
-      if (!training) present.has(p.id) ? present.delete(p.id) : present.add(p.id);
-      // Training: absent -> chiari -> scuri -> absent.
-      else if (!present.has(p.id)) { present.add(p.id); teams[p.id] = "light"; }
-      else if (teams[p.id] !== "light" && teams[p.id] !== "dark") teams[p.id] = "light";
-      else if (teams[p.id] === "light") teams[p.id] = "dark";
-      else { present.delete(p.id); delete teams[p.id]; }
-      haptic();
-      update();
-    } }, p.name);
-    chip.playerId = p.id;
-    chip.playerName = p.name;
-    return chip;
-  });
+  const sorted = [...players].sort(byName);
+  const nodes = [];  // {id, name, node, buttons}
+  const stats = training ? { light: el("span"), dark: el("span"), todo: el("span") } : null;
+
   const update = () => {
     for (const id of Object.keys(teams)) if (!present.has(Number(id))) delete teams[id];
     m.present = [...present];
     paint();
     enqueue({ op: "players", key: m.key });
   };
+  const setTeam = (id, team) => {  // team: "light" | "dark" | null (absent)
+    if (team) { present.add(id); teams[id] = team; } else { present.delete(id); delete teams[id]; }
+    haptic();
+    update();
+  };
+  const paint = () => {
+    for (const r of nodes) {
+      const on = present.has(r.id);
+      if (training) {
+        const team = on ? teams[r.id] : undefined, todo = on && !team;
+        r.node.classList.toggle("out", !on);
+        r.node.classList.toggle("todo", todo);
+        r.hint.textContent = todo ? "da assegnare" : "";
+        r.hint.classList.toggle("hidden", !todo);
+        for (const [t, b] of Object.entries(r.buttons)) b.setAttribute("aria-pressed", String(t === "none" ? !on : team === t));
+      } else {
+        r.node.classList.toggle("out", !on);
+        for (const [t, b] of Object.entries(r.buttons)) b.setAttribute("aria-pressed", String(t === "none" ? !on : on));
+      }
+    }
+    if (training) {
+      const n = t => m.present.filter(id => teams[id] === t).length;
+      stats.light.textContent = n("light");
+      stats.dark.textContent = n("dark");
+      const todo = m.present.filter(id => !teams[id]).length;
+      stats.todo.textContent = todo ? `${todo} da assegnare` : "";
+      stats.todo.classList.toggle("on", todo > 0);
+    }
+    count.textContent = `Avanti: punti → (${m.present.length} presenti)`;
+  };
+
+  const rows = sorted.map(p => {
+    const options = training ? [["light", "Chiari"], ["dark", "Scuri"], ["none", "Assente"]]
+      : [["on", "Presente"], ["none", "Assente"]];
+    const seg = options.map(([t, label]) =>
+      el("button", { class: t, "aria-label": `${p.name}: ${label}`, onclick: () => {
+        if (training) setTeam(p.id, t === "none" ? null : t);
+        else { t === "on" ? present.add(p.id) : present.delete(p.id); haptic(); update(); }
+      } }, label));
+    const hint = el("small", { class: "hidden" });
+    const row = el("div", { class: "roster-row", "data-name": p.name.toLowerCase() },
+      el("div", { class: "name" }, p.name, hint), el("div", { class: "seg", role: "group", "aria-label": p.name }, seg));
+    nodes.push({ id: p.id, name: p.name, node: row, hint, buttons: Object.fromEntries(seg.map(b => [b.className, b])) });
+    return row;
+  });
+
   const search = el("input", { type: "search", placeholder: "Cerca giocatore", "aria-label": "Cerca giocatore",
-    oninput: () => { const q = search.value.trim().toLowerCase(); chips.forEach(c => c.classList.toggle("hidden", !c.dataset.name.includes(q))); } });
-  const visible = () => chips.filter(c => !c.classList.contains("hidden"));
-  paint();
-  return el("div", {},
-    el("p", { class: "muted" }, training
-      ? "Proposti dal sondaggio del campo. Tocca per cambiare: ○ chiari → ● scuri → assente."
-      : "Tocca chi è presente."),
-    training ? counts : null,
-    el("div", { class: "row" }, search,
-      el("button", { class: "fit", onclick: () => { visible().forEach(c => present.add(c.playerId)); update(); } }, "Tutti"),
-      el("button", { class: "fit", onclick: () => { visible().forEach(c => present.delete(c.playerId)); update(); } }, "Nessuno")),
-    el("div", { class: "chips", style: "margin-top:10px" }, chips),
-    el("button", { class: "primary", style: "width:100%; margin-top:16px",
-      onclick: () => goStep("point") }, `Avanti: punti → (${m.present.length} presenti)`));
+    oninput: () => { const q = search.value.trim().toLowerCase(); rows.forEach(r => r.classList.toggle("hidden", !r.dataset.name.includes(q))); } });
+  const visible = () => rows.filter(r => !r.classList.contains("hidden"));
+  const idOf = r => nodes.find(x => x.node === r).id;
+  const count = el("button", { class: "primary", style: "width:100%; margin-top:16px", onclick: () => goStep("point") });
+  const view = el("div", {},
+    training ? null : el("p", { class: "legend" }, "Segna chi gioca."),
+    el("div", { class: "sticky" },
+      training ? el("p", { class: "summary-line", "aria-live": "polite" },
+        el("span", {}, el("i", { class: "swatch light" }), "Chiari ", stats.light),
+        el("span", {}, el("i", { class: "swatch dark" }), "Scuri ", stats.dark),
+        stats.todo) : null,
+      el("div", { class: "row" }, search,
+        training ? null : el("button", { class: "fit", onclick: () => { visible().forEach(r => present.add(idOf(r))); update(); } }, "Tutti"),
+        el("button", { class: "fit", onclick: () => { visible().forEach(r => present.delete(idOf(r))); update(); } }, "Nessuno"))),
+    training ? el("p", { class: "legend" }, "Dal sondaggio del campo. Scegli la squadra di chi gioca.") : null,
+    el("div", {}, rows),
+    count);
+  paint();  // after the tree exists: the counters need their parents
+  return view;
 }
 
 // --- match settings ---------------------------------------------------------------------------
@@ -573,11 +719,23 @@ function playerRow(m, p) {
     mine.length || more ? el("div", { class: "codes chips" },
       mine.map(([[, c], i]) => el("button", { class: "event " + tone(c), "aria-label": `Togli ${CODE_NAMES[c]} a ${p.name}`,
         onclick: () => { d.events.splice(i, 1); haptic(); drawMatch(); } }, c + " ✕")),
-      more ? CODES.filter(c => !QUICK.includes(c)).map(c =>
+      more ? CODES.filter(c => !QUICK.includes(c) && c !== "F").map(c =>
         el("button", { class: "code " + tone(c), onclick: add(c) }, `${c} · ${CODE_NAMES[c]}`)) : null) : null);
 }
 
+// Live readout while the pull is being timed, so it is obvious the clock is running.
+let clockTimer = null;
+function startClock() {
+  clearInterval(clockTimer);
+  clockTimer = setInterval(() => {
+    const node = document.getElementById("stopwatch");
+    if (!node || !screen.watch) { clearInterval(clockTimer); return; }
+    node.textContent = ((performance.now() - screen.watch) / 1000).toFixed(2) + " s";
+  }, 50);
+}
+
 function drawPoint(m) {
+  if (screen.watch) startClock();
   const d = screen.draft, isNew = screen.n > m.points.length;
   const present = new Set(m.present);
   const involved = id => present.has(id) || d.players.includes(id) || d.events.some(e => e[0] === id);
@@ -588,14 +746,44 @@ function drawPoint(m) {
   const others = rows.filter(p => !main.includes(p) && inTeam(p));
   const count = d.players.length;
 
-  const line = el("div", { class: "row" }, ["O", "D"].map(l =>
+  const line = el("div", { class: "seg wide", role: "group", "aria-label": "Linea" }, ["O", "D"].map(l =>
     el("button", { class: d.line === l ? "on" : "", "aria-pressed": String(d.line === l),
       onclick: () => { d.line = l; haptic(); drawMatch(); } }, l === "O" ? "Attacco" : "Difesa")));
-  const puller = el("select", { "aria-label": "Chi ha pullato", onchange: () => { d.puller_id = puller.value ? Number(puller.value) : null; } },
+  const teamed = isTraining(m) && hasTeams(m);
+  const attack = teamed ? attackTeam(m, screen.n) : null;
+  const defenders = attack ? rows.filter(p => teamOf(m, p.id) === other(attack)) : [];
+  const pullers = defenders.length ? defenders : main.concat(others);
+  const start = (store.starts || {})[m.key];
+  const flow = !teamed ? null : el("div", {},
+    el("h2", {}, "Chi attacca"),
+    !start || screen.n === 1
+      ? el("div", { class: "seg wide", role: "group", "aria-label": "Chi inizia in attacco" },
+          [["light", "○ Chiari"], ["dark", "● Scuri"]].map(([t, label]) =>
+            el("button", { class: start === t ? "team-" + t : "", "aria-pressed": String(start === t),
+              onclick: () => { (store.starts || (store.starts = {}))[m.key] = t; save(); haptic(); drawMatch(); } }, label)))
+      : null,
+    el("p", { class: "legend" }, !start ? "Scegli chi inizia in attacco: l'altra squadra pulla."
+      : `Attacco ${TEAM_MARKS[attack]} ${TEAM_NAMES[attack]} · difesa e pull ${TEAM_MARKS[other(attack)]} ${TEAM_NAMES[other(attack)]}`));
+  // Pull outcome: "fuori" is the F event of the puller, "dentro" is a pull without it.
+  const pullOut = () => d.events.some(e => e[1] === "F");
+  const setPullOut = out => {
+    if (!d.puller_id) { notify("error"); message("Scegli prima chi ha pullato", true); return; }
+    d.events = d.events.filter(e => e[1] !== "F");
+    if (out) d.events.push([d.puller_id, "F"]);
+    haptic();
+    drawMatch();
+  };
+  const puller = el("select", { "aria-label": "Chi ha pullato", onchange: () => {
+    const out = pullOut();
+    d.puller_id = puller.value ? Number(puller.value) : null;
+    d.events = d.events.filter(e => e[1] !== "F");
+    if (out && d.puller_id) d.events.push([d.puller_id, "F"]);
+    drawMatch();
+  } },
     el("option", { value: "" }, isTraining(m) ? "Nessuno" : "Nessuno (pullano loro)"),
-    main.concat(others).map(p => el("option", { value: p.id, selected: d.puller_id === p.id }, p.name)));
+    pullers.map(p => el("option", { value: p.id, selected: d.puller_id === p.id }, p.name)));
   const hang = el("input", { type: "number", step: "0.01", min: "0", max: "20", inputmode: "decimal",
-    placeholder: "Hang-time s", "aria-label": "Hang-time in secondi", value: d.hang_time ?? "",
+    placeholder: "Hang-time s", style: "min-width:0", "aria-label": "Hang-time in secondi", value: d.hang_time ?? "",
     oninput: () => { d.hang_time = hang.value === "" ? null : Number(hang.value.replace(",", ".")); } });
   const watch = el("button", { class: "fit" + (screen.watch ? " on" : ""), onclick: () => {
     if (screen.watch) {
@@ -607,7 +795,7 @@ function drawPoint(m) {
       haptic();
     }
     drawMatch();
-  } }, screen.watch ? "⏹ Stop" : "⏱");
+  } }, screen.watch ? "Stop" : "Via");
 
   return el("div", {},
     history(m),
@@ -615,20 +803,28 @@ function drawPoint(m) {
       el("div", { style: "font-weight:600" }, isNew ? `Nuovo punto ${screen.n}` : `Punto ${screen.n}`),
       isTraining(m) ? el("div", { class: "count" }, `${count} in campo`)
         : el("div", { class: "count" + (count === LINE_SIZE ? "" : " warn") }, `${count} in linea`)),
+    flow,
+    el("h2", {}, "Pull"), puller,
+    el("div", { class: "row", style: "margin-top:8px" },
+      screen.watch ? el("div", { class: "stopwatch", id: "stopwatch", role: "timer" }, "0.00 s") : hang, watch,
+      el("div", { class: "seg fit", role: "group", "aria-label": "Esito del pull" },
+        [["in", "Dentro"], ["out", "Fuori"]].map(([k, label]) => {
+          const on = k === "out" ? pullOut() : !!d.puller_id && !pullOut();
+          return el("button", { class: on ? "on" : "", "aria-pressed": String(on), onclick: () => setPullOut(k === "out") }, label);
+        }))),
     isTraining(m) ? null : el("h2", {}, "Linea"), isTraining(m) ? null : line,
     el("h2", {}, "Giocatori"),
-    isTraining(m) && hasTeams(m) ? el("div", { class: "row", style: "margin-bottom:6px" },
+    el("p", { class: "legend" }, "M meta · A assist · E errore · … altri"),
+    isTraining(m) && hasTeams(m) ? el("div", { class: "seg wide", role: "group", "aria-label": "Squadra", style: "margin-bottom:6px" },
       [["all", "Tutti"], ["light", "○ Chiari"], ["dark", "● Scuri"]].map(([t, label]) =>
-        el("button", { class: filter === t ? "on" : "", "aria-pressed": String(filter === t),
+        el("button", { class: filter === t ? (t === "all" ? "on" : "team-" + t) : "", "aria-pressed": String(filter === t),
           onclick: () => { screen.teamFilter = t; haptic(); drawMatch(); } }, label))) : null,
     el("div", {}, main.map(p => playerRow(m, p))),
     others.length ? el("details", { class: "others" }, el("summary", {}, `Altri (${others.length})`), others.map(p => playerRow(m, p))) : null,
-    el("h2", {}, "Pull"), puller,
-    el("div", { class: "row", style: "margin-top:8px" }, hang, watch),
     isNew ? null : el("div", { class: "row", style: "margin-top:12px" },
       el("button", { class: "link", onclick: () => insertBefore(m) }, "Inserisci un punto prima"),
       el("button", { class: "link danger", onclick: () => deletePoint(m) }, "Elimina punto")),
-    el("button", { style: "width:100%; margin-top:20px", onclick: () => goStep("summary") }, "🏁 Chiudi partita e vedi le statistiche"),
+    el("button", { style: "width:100%; margin-top:20px", onclick: () => goStep("summary") }, "Chiudi partita e vedi le statistiche"),
     el("div", { class: "outcome" }, isTraining(m)
       ? el("button", { class: "primary", onclick: () => savePoint(m, null) }, "Salva punto")
       : [el("button", { class: "them", onclick: () => savePoint(m, false) }, "Punto loro"),
@@ -669,8 +865,9 @@ function drawSummary(m) {
     stats.length ? el("table", { class: "summary" },
       el("thead", {}, el("tr", {}, ["Giocatore", "Pt", "M", "A", "D", "Err", "+/-"].map(h => el("th", { scope: "col" }, h)))),
       el("tbody", {}, stats.map(r => el("tr", {},
-        el("td", {}, mark(r.id) + r.name), el("td", {}, r.points), el("td", {}, r.M), el("td", {}, r.A),
-        el("td", {}, r.D), el("td", {}, r.err), el("td", {}, signed(r.pm))))))
+        el("td", {}, mark(r.id) + r.name), el("td", {}, r.points),
+        ...["M", "A", "D", "err"].map(k => el("td", { class: r[k] ? "" : "zero" }, r[k])),
+        el("td", { class: r.pm ? "" : "zero" }, signed(r.pm))))))
       : el("p", { class: "muted" }, "Nessun evento segnato."),
     m.finished
       ? el("div", { class: "row", style: "margin-top:16px" },
@@ -684,6 +881,7 @@ function drawSummary(m) {
 // ours: true/false for matches, null for trainings (both teams are ours).
 function savePoint(m, ours) {
   const d = screen.draft, goal = scored(d);
+  if (isTraining(m) && hasTeams(m) && !attackTeam(m, screen.n)) { notify("error"); message("Chi inizia in attacco? Sceglilo in alto", true); return; }
   if (ours === null && !goal) { notify("error"); message("Chi ha segnato? Tocca M accanto al giocatore", true); return; }
   if (ours === true && !goal) { notify("error"); message("Chi ha segnato? Tocca M accanto al giocatore", true); return; }
   if (ours === false && goal) { notify("error"); message("C'è una meta: togli la M o scegli Punto nostro", true); return; }
@@ -735,6 +933,9 @@ async function start() {
     else if (e instanceof ApiError) message(e.message, true);
     else message("Senza rete: uso i dati salvati sul telefono");
   }
+  requeueUnsent();
+  try { const now = await api("GET", "/api/training-now"); trainingNow = now.training ? now : null; }
+  catch (e) { trainingNow = null; }  // offline or not allowed: the full setup stays available
   await showList();
   sync();
 }
